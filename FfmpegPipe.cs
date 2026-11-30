@@ -84,10 +84,11 @@ namespace IproNvrTool
         public static List<byte[]> DecodeOnce(string exe, bool h265, int width, byte[] data, out string error, bool hw)
         {
             hw = hw && HwAccels.Usable;
-            List<byte[]> r = DecodeOnceCore(exe, h265, width, data, out error, hw);
+            string codec = h265 ? "hevc" : "h264";
+            List<byte[]> r = DecodeOnceCore(exe, codec, codec, width, data, out error, hw);
             if (r.Count == 0 && hw)
             {
-                r = DecodeOnceCore(exe, h265, width, data, out error, false); // GPU gagal -> CPU
+                r = DecodeOnceCore(exe, codec, codec, width, data, out error, false); // GPU gagal -> CPU
                 if (r.Count > 0) { HwAccels.MarkFailed(); Log.Write("Dekode GPU gagal, beralih ke CPU (dicoba GPU lagi dalam 10 menit)."); }
             }
             return r;
@@ -95,17 +96,31 @@ namespace IproNvrTool
 
         public static List<byte[]> DecodeOnce(string exe, bool h265, int width, byte[] data, out string error)
         {
-            return DecodeOnceCore(exe, h265, width, data, out error, false);
+            string codec = h265 ? "hevc" : "h264";
+            return DecodeOnceCore(exe, codec, codec, width, data, out error, false);
         }
 
-        static List<byte[]> DecodeOnceCore(string exe, bool h265, int width, byte[] data, out string error, bool hw)
+        /// <summary>Seperti DecodeOnce untuk data berpembungkus (mis. "dhav"); format null = dikenali ffmpeg sendiri.</summary>
+        public static List<byte[]> DecodeData(string exe, string format, int width, byte[] data, out string error, bool hw)
+        {
+            hw = hw && HwAccels.Usable;
+            List<byte[]> r = DecodeOnceCore(exe, format, null, width, data, out error, hw);
+            if (r.Count == 0 && hw)
+            {
+                r = DecodeOnceCore(exe, format, null, width, data, out error, false); // GPU gagal -> CPU
+                if (r.Count > 0) { HwAccels.MarkFailed(); Log.Write("Dekode GPU gagal, beralih ke CPU (dicoba GPU lagi dalam 10 menit)."); }
+            }
+            return r;
+        }
+
+        static List<byte[]> DecodeOnceCore(string exe, string format, string hwCodec, int width, byte[] data, out string error, bool hw)
         {
             error = null;
             var result = new List<byte[]>();
             var sb = new StringBuilder();
             sb.Append("-hide_banner -loglevel error -nostats ");
-            if (hw) sb.Append(HwAccels.Args(AppSettings.Current.HwAccel, h265 ? "hevc" : "h264"));
-            sb.Append(h265 ? "-f hevc " : "-f h264 ");
+            if (hw) sb.Append(HwAccels.Args(AppSettings.Current.HwAccel, hwCodec));
+            if (format != null) sb.Append("-f " + format + " ");
             sb.Append("-i pipe:0 -an ");
             // playback: perkecil hanya bila sumber lebih besar dari lebar tampil (tidak pernah diperbesar), skala bicubic, JPEG kualitas tinggi
             if (width > 0) sb.Append("-vf scale=w=min(" + width + "\\,iw):h=-2:flags=bicubic ");

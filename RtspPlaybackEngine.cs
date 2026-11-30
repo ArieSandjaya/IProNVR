@@ -10,7 +10,7 @@ namespace IproNvrTool
 {
     /// <summary>Playback untuk merek selain i-PRO (satu proses ffmpeg per kanal, tanpa IP kamera). Hikvision: ffmpeg membuka
     /// RTSP playback di NVR/DVR. Dahua: data diambil lewat HTTP (loadfile.cgi), atau RTSP bila diaktifkan di Setup.
-    /// Kecepatan 1x; cepat maju/mundur = lompat 30 detik; putar mundur &amp; per-frame tidak didukung.</summary>
+    /// Kecepatan 1x; cepat maju/mundur = lompat 30 detik; per-frame tidak didukung; putar mundur hanya Dahua lewat HTTP.</summary>
     public class RtspPlaybackEngine : PlaybackEngine
     {
         readonly INvrDriver drv;
@@ -24,6 +24,7 @@ namespace IproNvrTool
         DateTime? pausedAt;
         bool disposed;
         System.Threading.Timer watch;
+        DahuaReverse rev;                      // hanya saat putar mundur
 
         public RtspPlaybackEngine(NvrRecord nvr, INvrDriver driver) : base(nvr) { drv = driver; }
 
@@ -38,6 +39,7 @@ namespace IproNvrTool
                 lock (gate)
                 {
                     if (mode == "PAUSE") return pausedAt;
+                    if (mode == "BPLAY") return rev == null ? (DateTime?)null : rev.PositionUtc;
                     if (!startUtc.HasValue || mode == "STOP") return null;
                     return startUtc.Value.AddSeconds(clock.Elapsed.TotalSeconds);
                 }
@@ -57,7 +59,14 @@ namespace IproNvrTool
         void KillPipes()
         {
             List<PbStream> l;
-            lock (gate) { l = new List<PbStream>(pipes.Values); pipes.Clear(); gotFrame.Clear(); }
+            DahuaReverse r;
+            lock (gate)
+            {
+                l = new List<PbStream>(pipes.Values); pipes.Clear(); gotFrame.Clear();
+                r = rev; rev = null;
+                if (r != null && mode == "BPLAY") { pausedAt = r.PositionUtc; mode = "PAUSE"; }   // pemanggil menetapkan mode berikutnya
+            }
+            if (r != null) r.Dispose();
             foreach (PbStream p in l) { try { p.Dispose(); } catch { } }
         }
 
@@ -154,19 +163,64 @@ namespace IproNvrTool
             }
         }
 
+        /// <summary>Mulai putar mundur dari posisi itu (Dahua lewat HTTP).</summary>
+        void BeginReverse(DahuaDriver dahua, DateTime utc)
+        {
+            if (watch != null) { watch.Dispose(); watch = null; }
+            KillPipes();
+            string exe = FfmpegPipe.FindExe();
+            List<int> cs;
+            lock (gate) cs = new List<int>(chans);
+            if (exe == null)
+            {
+                foreach (int c in cs) ChStatus(c, "ffmpeg.exe tidak ditemukan (dibutuhkan untuk playback " + drv.BrandName + ").");
+                return;
+            }
+            if (utc > DateTime.UtcNow) utc = DateTime.UtcNow;
+            int w = 0;
+            try { if (DecodeWidthProvider != null) w = DecodeWidthProvider(); } catch { }
+            var r = new DahuaReverse(dahua, Nvr, exe, w, cs, utc, RaiseFrame, ChStatus, ReverseStopped);
+            lock (gate) { rev = r; startUtc = utc; clock.Reset(); pausedAt = null; mode = "BPLAY"; }
+            Log.Write("Playback " + Nvr.Name + " putar mundur dari " + Asm.FormatTime(utc.ToLocalTime()));
+            Status("REV " + Asm.FormatTime(utc.ToLocalTime()));
+            foreach (int c in cs) ChStatus(c, "Menyiapkan putar mundur " + Asm.FormatTime(utc.ToLocalTime()) + "...");
+            r.Start();
+        }
+
+        void ReverseStopped(DahuaReverse sender, DateTime at, string message)
+        {
+            List<int> cs;
+            lock (gate)
+            {
+                if (rev != sender) return;
+                pausedAt = at; mode = "PAUSE";
+                cs = new List<int>(chans);
+            }
+            KillPipes();
+            foreach (int c in cs) ChStatus(c, message);
+            Status("PAUSE");
+        }
+
         public override void GotoUtc(DateTime utc) { Begin(utc); }
+
+        public override void Resume(DateTime utc)
+        {
+            var dahua = drv as DahuaDriver;
+            if (mode == "BPLAY" && dahua != null) BeginReverse(dahua, utc);
+            else Begin(utc);
+        }
 
         public override void Play()
         {
-            DateTime? at;
-            lock (gate) at = (mode == "PAUSE") ? pausedAt : null;
+            if (mode != "PAUSE" && mode != "BPLAY") return;
+            DateTime? at = CurUtc;
             if (at.HasValue) Begin(at.Value);
         }
 
         public override void Pause()
         {
             DateTime? now = CurUtc;
-            if (!now.HasValue || mode != "PLAY") return;
+            if (!now.HasValue || (mode != "PLAY" && mode != "BPLAY")) return;
             lock (gate) { pausedAt = now; mode = "PAUSE"; clock.Stop(); }
             KillPipes();                  // gambar terakhir tetap tampil di area
             Status("PAUSE");
@@ -175,12 +229,27 @@ namespace IproNvrTool
         public override void Skip(int seconds)
         {
             DateTime? c = CurUtc;
-            if (c.HasValue) Begin(c.Value.AddSeconds(seconds));
+            if (c.HasValue) Resume(c.Value.AddSeconds(seconds));      // saat putar mundur: tetap mundur
         }
 
         public override void FastForward() { Skip(30); }
         public override void FastReverse() { Skip(-30); }
-        public override void Reverse() { lock (gate) foreach (int c in chans) ChStatus(c, "Putar mundur belum didukung untuk " + drv.BrandName + "."); }
+        public override void Reverse()
+        {
+            var dahua = drv as DahuaDriver;
+            if (dahua == null || AppSettings.Current.DahuaPlaybackRtsp)
+            {
+                string why = dahua == null ? "Putar mundur belum didukung untuk " + drv.BrandName + "."
+                    : "Putar mundur Dahua hanya lewat HTTP: matikan \"Playback Dahua lewat RTSP\" di Setup.";
+                List<int> cs;
+                lock (gate) cs = new List<int>(chans);
+                foreach (int c in cs) ChStatus(c, why);
+                return;
+            }
+            if (mode == "BPLAY") return;
+            DateTime? at = CurUtc;
+            if (at.HasValue) BeginReverse(dahua, at.Value);
+        }
         public override void Step(bool next) { Skip(next ? 1 : -1); }
 
         public override void Stop()

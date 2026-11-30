@@ -271,6 +271,9 @@ namespace IproNvrTool
             StartTimer();
         }
 
+        /// <summary>Muat ulang di posisi yang sama (mis. daftar kanal berubah).</summary>
+        public virtual void Resume(DateTime utc) { GotoUtc(utc); }
+
         public virtual void Reverse() { ffStep = 1; Simple("BPLAY", "BPLAY", false); }
         public virtual void FastForward() { Fast("FF"); }
         public virtual void FastReverse() { Fast("REW"); }

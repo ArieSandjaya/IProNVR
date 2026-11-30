@@ -134,7 +134,7 @@ namespace IproNvrTool
                     isNew = true;
                 }
                 e.SetChannels(kv.Value);
-                if (resume && !isNew && kv.Value.Count > 0 && e.Active && e.CurUtc.HasValue) e.GotoUtc(e.CurUtc.Value);
+                if (resume && !isNew && kv.Value.Count > 0 && e.Active && e.CurUtc.HasValue) e.Resume(e.CurUtc.Value);
             }
         }
 
