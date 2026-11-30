@@ -126,7 +126,7 @@ namespace IproNvrTool
             btnGo.Enabled = false;
             Task.Run(delegate
             {
-                try { Run(st, en, kind, cam, folder); }
+                try { if (kind == "LIST") RunList(st, en, cam, folder); else Run(st, en, kind, cam, folder); }
                 catch (Exception ex)
                 {
                     if (!cancel) { Log.Write("Download: " + ex.Message); SetStatus("Error: " + ex.Message); }
@@ -167,6 +167,52 @@ namespace IproNvrTool
             return true;
         }
 
+        /// <summary>KIND=LIST: balasannya teks daftar rekaman (bukan multipart); disimpan sebagai .n3n dan diringkas di layar.</summary>
+        void RunList(string st, string en, int cam, string folder)
+        {
+            Directory.CreateDirectory(folder);
+            SetStatus("Meminta data...");
+            req = Sessions.Util.Request("httpdl.cgi", "STARTTIME=" + st + "&ENDTIME=" + en + "&KIND=LIST&CAM=" + cam + "&PC=AS60", 60000);
+            req.ReadWriteTimeout = 120000;
+            byte[] body;
+            string type;
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (Stream net = resp.GetResponseStream())
+            {
+                type = "HTTP " + (int)resp.StatusCode + ", Content-Type: " + (string.IsNullOrEmpty(resp.ContentType) ? "(kosong)" : resp.ContentType);
+                body = RecList.ReadBody(net);
+            }
+            if (cancel) { SetStatus("Dibatalkan."); return; }
+            Log.Write("Download LIST CAM " + cam + " " + st + " - " + en + " -> " + type + ", " + body.Length + " byte");
+
+            RecList.Result r = RecList.Parse(body);
+            string msg;
+            if (r.Error.Length > 0)
+            {
+                string rawPath = Path.Combine(folder, "respon_LIST_cam" + cam + "_" + st + ".bin");
+                File.WriteAllBytes(rawPath, body);
+                msg = r.Error + " " + type + ", diterima " + body.Length + " byte.\nRespon asli NVR disimpan: " + rawPath;
+            }
+            else if (r.Segments.Count == 0)
+                msg = "Tidak ada rekaman pada rentang waktu itu. Coba ganti pilihan \"Waktu input dianggap\" (UTC / lokal) atau pilih jam yang pasti ada rekamannya.";
+            else
+            {
+                string path = Path.Combine(folder, "LIST_cam" + cam + "_" + st + ".n3n");
+                File.WriteAllText(path, r.Text);
+                r.Segments.Sort(delegate(RecSegment x, RecSegment y) { return x.StartUtc.CompareTo(y.StartUtc); });
+                msg = "Selesai: " + r.Segments.Count + " bagian rekaman -> " + path + "\nWaktu lokal PC: ";
+                for (int i = 0; i < r.Segments.Count && i < 4; i++)
+                {
+                    RecSegment s = r.Segments[i];
+                    msg += (i > 0 ? "; " : "") + s.StartUtc.ToLocalTime().ToString("dd/MM HH:mm:ss", CultureInfo.InvariantCulture)
+                        + " - " + s.EndUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " " + s.Type;
+                }
+                if (r.Segments.Count > 4) msg += "; ... (lihat file)";
+            }
+            Log.Write("Download: " + msg);
+            SetStatus(msg);
+        }
+
         void Run(string st, string en, string kind, int cam, string folder)
         {
             Directory.CreateDirectory(folder);
@@ -175,9 +221,7 @@ namespace IproNvrTool
                 "STARTTIME=" + st + "&ENDTIME=" + en + "&KIND=" + kind + "&CAM=" + cam + "&PC=AS60", 60000);
             req.ReadWriteTimeout = 120000;
 
-            // Salinan respon apa adanya: untuk LIST selalu disimpan utuh (isinya tidak dirinci di spec);
-            // untuk jenis lain hanya bagian awal, dan hanya disimpan bila tidak ada file yang dihasilkan.
-            bool isList = kind == "LIST";
+            // Salinan bagian awal respon apa adanya; disimpan hanya bila tidak ada file yang dihasilkan.
             string rawPath = Path.Combine(folder, "respon_" + kind + "_cam" + cam + "_" + st + ".bin");
 
             FileStream cur = null;
@@ -190,7 +234,7 @@ namespace IproNvrTool
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (Stream net = resp.GetResponseStream())
                 using (var raw = new FileStream(rawPath, FileMode.Create, FileAccess.Write))
-                using (var stream = new CaptureStream(net, raw, isList ? long.MaxValue : 64 * 1024))
+                using (var stream = new CaptureStream(net, raw, 64 * 1024))
                 {
                     type = "HTTP " + (int)resp.StatusCode + ", Content-Type: " + (string.IsNullOrEmpty(resp.ContentType) ? "(kosong)" : resp.ContentType);
                     Log.Write("Download " + kind + " CAM " + cam + " " + st + " - " + en + " -> " + type);
@@ -230,7 +274,6 @@ namespace IproNvrTool
                         parseError = ex.Message;
                         Log.Write("Download: " + ex.Message);
                     }
-                    if (isList && !cancel) stream.Drain();   // ambil sisa respon walaupun pembacaan multipart berhenti lebih awal
                     received = stream.Received;
                 }
             }
@@ -244,7 +287,7 @@ namespace IproNvrTool
             }
             if (cancel) { SetStatus("Dibatalkan."); return; }
 
-            bool keepRaw = received > 0 && (isList || (files == 0 && total == 0));
+            bool keepRaw = received > 0 && files == 0 && total == 0;
             if (!keepRaw) { try { File.Delete(rawPath); } catch { } }
 
             string msg;

@@ -247,6 +247,8 @@ namespace IproNvrTool
             modeButtons.SetState(pbc.Active);
             scrub.SetState(pbc.Active, e != null ? e.Mode : "STOP", e != null ? e.Speed : 1, e != null ? e.FfStep : 1,
                 pbc.Active && c != null && c.HasCamera ? Dir.Title(c.NvrId, c.Channel) : "");
+            if (pbc.Active && c != null && c.HasCamera) scrub.SetRecordingCamera(Dir.Nvr(c.NvrId), c.Channel);
+            else scrub.SetRecordingCamera(null, 0);
         }
 
         void OnPlaybackModeChanged()

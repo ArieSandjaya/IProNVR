@@ -83,6 +83,8 @@ namespace IproNvrTool
         readonly ContextMenuStrip menu;
         readonly ContextMenuStrip speedMenu;
         readonly ToolTip tips = new ToolTip();
+        readonly RecordingTrack rec;    // blok merah = periode yang ada rekamannya
+        static readonly Color RecColor = Color.FromArgb(196, 58, 48);
 
         /// <summary>Loncat ke waktu lokal ini.</summary>
         public event Action<DateTime> Seek;
@@ -101,6 +103,7 @@ namespace IproNvrTool
             Dock = DockStyle.Bottom;
             BackColor = Asm.Bg;
             Tag = "nostyle";
+            rec = new RecordingTrack(RecordingChanged);
             menu = Asm.Menu();
             for (int i = 0; i < Spans.Length; i++)
             {
@@ -144,6 +147,18 @@ namespace IproNvrTool
             }
             mode = engineMode; speed = engineSpeed; step = ffStep; camera = cameraName;
             Invalidate();
+        }
+
+        /// <summary>Kamera yang periode rekamannya ditampilkan di garis waktu (null = tidak ada).</summary>
+        public void SetRecordingCamera(NvrRecord nvr, int channel)
+        {
+            if (rec.SetCamera(nvr, channel)) Invalidate();
+        }
+
+        void RecordingChanged()
+        {
+            try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)delegate { Invalidate(); }); }
+            catch (InvalidOperationException) { }    // jendela sedang ditutup
         }
 
         /// <summary>Posisi playback terkini; diabaikan saat diseret atau sesaat setelah loncat. force = posisi tujuan loncat.</summary>
@@ -367,13 +382,25 @@ namespace IproNvrTool
             DateTime c = Center;
             using (var b = new SolidBrush(Asm.Panel)) g.FillRectangle(b, 0, ru.Top, Width, tr.Bottom - ru.Top);
             using (var b = new SolidBrush(Asm.Bar)) g.FillRectangle(b, tr);
+            // periode yang ada rekamannya
+            DateTime from = TimeAt(0), to = TimeAt(Width);
+            List<RecordingTrack.Span> spans = rec.Query(from, to);
+            using (var b = new SolidBrush(RecColor))
+                foreach (RecordingTrack.Span sp in spans)
+                {
+                    int x1 = XOf(sp.From), x2 = XOf(sp.To);
+                    g.FillRectangle(b, x1, tr.Top + Asm.S(2), Math.Max(1, x2 - x1), tr.Height - Asm.S(4));
+                }
+            if (spans.Count == 0 && rec.Error.Length > 0)
+                TextRenderer.DrawText(g, "Daftar rekaman gagal: " + rec.Error, Asm.F(8.5f, false), new Rectangle(Width / 2 + Asm.S(8), tr.Top, Width / 2 - Asm.S(12), tr.Height),
+                    Asm.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+
             // waktu yang belum terjadi
             int xNow = XOf(DateTime.Now);
             if (xNow < Width) using (var b = new SolidBrush(Asm.Bg)) g.FillRectangle(b, Math.Max(0, xNow), tr.Top, Width - Math.Max(0, xNow), tr.Height);
 
             // tanda waktu
             long major = TickMajor[spanIdx] * TimeSpan.TicksPerSecond, minor = TickMinor[spanIdx] * TimeSpan.TicksPerSecond;
-            DateTime from = TimeAt(0), to = TimeAt(Width);
             Font tf = Asm.F(9f, false);        // font dari Asm.F dipakai bersama (cache): jangan di-Dispose
             using (var pen = new Pen(Asm.Muted))
             using (var tb = new SolidBrush(Asm.Muted))
@@ -587,7 +614,7 @@ namespace IproNvrTool
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { menu.Dispose(); speedMenu.Dispose(); tips.Dispose(); }
+            if (disposing) { rec.Dispose(); menu.Dispose(); speedMenu.Dispose(); tips.Dispose(); }
             base.Dispose(disposing);
         }
     }

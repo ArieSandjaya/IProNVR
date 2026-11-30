@@ -433,6 +433,8 @@ namespace IproNvrTool
             modeButtons.SetState(pb);
             scrub.SetState(pb, first != null ? first.Mode : "STOP", first != null ? first.Speed : 1, first != null ? first.FfStep : 1,
                 pb && sel != null && sel.HasCamera ? Dir.Title(sel.NvrId, sel.Channel) : "");
+            if (pb && sel != null && sel.HasCamera) scrub.SetRecordingCamera(Dir.Nvr(sel.NvrId), sel.Channel);
+            else scrub.SetRecordingCamera(null, 0);
             if (pb && t.HasValue) scrub.SetPosition(t.Value, false);
             lblLoad.Text = AppLifecycle.LoadText();
         }

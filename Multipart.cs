@@ -37,15 +37,6 @@ namespace IproNvrTool
             return n;
         }
 
-        /// <summary>Baca sisa stream sampai habis; koneksi yang putus dianggap selesai.</summary>
-        public void Drain()
-        {
-            var buf = new byte[64 * 1024];
-            try { while (Read(buf, 0, buf.Length) > 0) { } }
-            catch (IOException) { }
-            catch (System.Net.WebException) { }
-        }
-
         public override bool CanRead { get { return true; } }
         public override bool CanSeek { get { return false; } }
         public override bool CanWrite { get { return false; } }
