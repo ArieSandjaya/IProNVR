@@ -845,18 +845,20 @@ namespace IproNvrTool
             Start(r, dtS.Value, dtE.Value, KindCode(cmbKind.SelectedIndex));
         }
 
-        /// <summary>Quick download: mulai (waktu playback - QdPreSec) selama QdMinutes menit dengan format di Setup.</summary>
-        /// <summary>Download rentang yang dipilih di timeline playback.</summary>
-        public void Range(CamRef r, DateTime a, DateTime b)
+        /// <summary>Isi waktu awal dan akhir dari rentang yang dipilih di garis waktu; ekspor dimulai dengan tombol Export.</summary>
+        public bool SetRange(DateTime a, DateTime b)
         {
-            if (!AsmApp.Can(Perm.Download)) { MessageBox.Show("You do not have permission to export."); return; }
-            if (b > DateTime.Now) b = DateTime.Now.AddSeconds(-5);
-            if (b <= a) { MessageBox.Show("The selected range is empty or in the future."); return; }
+            if (Busy) return false;
+            DateTime last = DateTime.Now.AddSeconds(-5);
+            if (b > last) b = last;
+            if (b <= a) return false;
             dtS.Value = a;
             dtE.Value = b;
-            Start(r, a, b, AppSettings.Current.QdMp4 ? "MP4" : "N3");
+            RefreshCamera();
+            return true;
         }
 
+        /// <summary>Quick download: mulai (waktu playback - QdPreSec) selama QdMinutes menit dengan format di Setup.</summary>
         public void Quick(CamRef r, DateTime atLocal, bool live)
         {
             if (!AsmApp.Can(Perm.Download)) { MessageBox.Show("You do not have permission to export."); return; }

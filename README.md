@@ -14,7 +14,14 @@ atau menu More > "Classic tools".
   - Tab Playback memutar kamera di view mulai 5 menit lalu. Ganti view di tab Playback tetap memutar pada waktu yang sama. View kosong menunggu kamera ditambahkan.
   - Area gambar: seret kamera dari pohon, tukar kamera antar area dengan seret, klik ganda = perbesar, klik kanan = Snapshot / Print / Quick export / Remove camera / Save view.
   - Status bar: waktu, SEQ, langkah FF/REW, LIVE/PLAY, ERR, ALM.
-  - Panel bawah (sementara): tab **Camera** (PTZ pad, zoom, focus, brightness/iris, click-to-center, preset 1-256, AUX1-8) dan tab **HDD** (playback: mundur/maju/pause/frame/FF/REW/stop, skip waktu, Go ke waktu, kembali ke Live, Quick DL).
+  - Tab Live, panel bawah (sementara): **Camera** (PTZ pad, zoom, focus, brightness/iris, click-to-center, preset 1-256, AUX1-8).
+  - Tab Playback, garis waktu (lihat di bawah).
+- **Garis waktu playback**
+  - Penanda biru di tengah dengan tanggal dan jam (klik = pilih tanggal/jam). Seret = geser waktu, klik ganda = loncat, roda mouse = geser, Ctrl + roda = zoom.
+  - Dua jalur rekaman: kamera terpilih dan "All cameras in view" (maks. 16 kamera; hanya NVR i-PRO). Tombol **?** = arti warna.
+  - Kontrol: pilih rentang, atur awal/akhir, 1x dan slider kecepatan (0.25x-16x), gambar sebelumnya/berikutnya, putar mundur/maju (klik lagi = jeda), **shuttle** (seret = 0.5x-8x lalu FF/REW NVR; lepas = jeda), skip mundur/maju (klik kanan = lama skip), urutan rekaman sebelumnya/berikutnya (i-PRO, dicari sampai 48 jam), slider rentang 1 menit-24 jam.
+  - Kolom kanan: **Export** (mengisi panel Export dengan rentang terpilih) dan **Quick export** (langsung mengekspor di sekitar waktu playback).
+  - Dahua / Hikvision: kecepatan tetap 1x dan gambar per gambar = lompat 1 detik.
 - **Window 1-4** (More > New live window): area gambar live + Views / Cameras.
 - **Map**: daftar map, ikon kamera (warna status), ikon pindah-map, menu klik kanan (Live, Playback, AUX1-8).
 - **Sequence Explorer**: Thumbnail search (gambar diam per interval, klik ganda = putar) dan Recording info (HDD).

@@ -9,7 +9,7 @@ using System.Windows.Forms;
 namespace IproNvrTool
 {
     /// <summary>Playback satu NVR (satu UID sendiri) untuk beberapa kamera sekaligus: hdrctl.cgi (MASK/PLAYCMD) + camera.cgi.
-    /// Frame JPEG ditampilkan langsung; GOP H.264/H.265 didekode ffmpeg menjadi JPEG. Dipakai Operation window (tab HDD),
+    /// Frame JPEG ditampilkan langsung; GOP H.264/H.265 didekode ffmpeg menjadi JPEG. Dipakai tab Playback,
     /// Quick playback, dan Thumbnail search.</summary>
     public class PlaybackEngine : IDisposable
     {

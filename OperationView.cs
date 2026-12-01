@@ -7,7 +7,8 @@ using System.Windows.Forms;
 namespace IproNvrTool
 {
     /// <summary>Tampilan Live / Playback gaya Smart Client: toolbar workspace di atas, panel Views/Cameras di kiri, area gambar,
-    /// status bar, dan panel bawah (Camera / HDD). Tab Live dan Playback di jendela utama memakai tampilan yang sama ini.</summary>
+    /// status bar, panel Camera (tab Live) atau garis waktu (tab Playback) di bawah. Tab Live dan Playback di jendela utama
+    /// memakai tampilan yang sama ini.</summary>
     public class OperationView : UserControl
     {
         // panel
@@ -24,7 +25,7 @@ namespace IproNvrTool
         readonly Panel statusBar = new Panel();
         readonly Label lblLoad = new Label();
         readonly Panel opPanel = new Panel();
-        readonly Scrubber scrub = new Scrubber();   // bar playback: hanya tampil saat playback
+        readonly Scrubber scrub = new Scrubber();   // garis waktu dan kontrol putar: tampil di tab Playback
         public readonly ViewGrid Grid = new ViewGrid();
 
         // isi function panel
@@ -50,14 +51,12 @@ namespace IproNvrTool
         FlowLayoutPanel shortcutHost;
 
         // operation panel
-        VTabs opTabs;
+        readonly Panel camPanel = new Panel();
         PtzPad pad;
         AsmButton btnCenter;
         TrackBar trkSpeed, trkZoom;
         NumericUpDown numPreset;
         ComboBox cmbAux;
-        DateTimePicker dtpGo;
-        ComboBox cmbSkip;
         readonly System.Windows.Forms.Timer holdTimer = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer uiTimer = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer seqTimer = new System.Windows.Forms.Timer();
@@ -139,21 +138,24 @@ namespace IproNvrTool
             opPanel.BackColor = Asm.Panel;
             opPanel.Tag = "nostyle";
             hBottom.Dock = DockStyle.Bottom;
-            hBottom.Click += delegate { opPanel.Visible = !opPanel.Visible; hBottom.Collapsed = !opPanel.Visible; hBottom.Invalidate(); };
+            hBottom.Click += delegate { hBottom.Collapsed = !hBottom.Collapsed; FitBottom(); hBottom.Invalidate(); };
 
             Grid.Dock = DockStyle.Fill;
 
             center.Controls.Add(Grid);
-            scrub.Seek += delegate(DateTime local) { if (Grid.PlaybackMode) PlayAtUtc(local.ToUniversalTime()); };
-            scrub.Command += delegate(PbCommand c) { int sec = SkipSeconds(); Each(delegate(PlaybackEngine e) { PbCommands.Apply(e, c, sec); }); UpdateStatus(); };
+            scrub.Seek += delegate(DateTime local) { SeekTo(local.ToUniversalTime()); };
+            scrub.Command += delegate(PbCommand c) { int sec = scrub.SkipSeconds; Each(delegate(PlaybackEngine e) { PbCommands.Apply(e, c, sec); }); UpdateStatus(); };
+            scrub.ShuttleChanged += delegate(int level) { Each(delegate(PlaybackEngine e) { PbCommands.Shuttle(e, level); }); UpdateStatus(); };
             scrub.SpeedChosen += delegate(double v) { Each(delegate(PlaybackEngine e) { e.SetSpeed(v); }); UpdateStatus(); };
             scrub.ExportRange += delegate(DateTime a, DateTime b)
             {
                 CamRef r = SelectedRef();
                 if (r == null) { MessageBox.Show("Select the picture area that contains the camera first."); return; }
                 ShowSection("dl");
-                dlPanel.Range(r, a, b);
+                if (!dlPanel.SetRange(a, b) && !dlPanel.Busy) MessageBox.Show("The selected range is empty or too close to the present.", "Export");
             };
+            scrub.RangeChanged += delegate(DateTime a, DateTime b) { if (fp.IsOpen("dl")) dlPanel.SetRange(a, b); };
+            scrub.QuickExport += delegate { QuickDownload(SelectedRef()); };
             center.Controls.Add(scrub);
             center.Controls.Add(hBottom);
             center.Controls.Add(opPanel);
@@ -521,7 +523,7 @@ namespace IproNvrTool
             lblErr.Text = "ERR " + errCount;
             lblErr.BackColor = errCount > 0 ? Asm.Warn : Asm.Panel;
             bool pb = Grid.PlaybackMode;
-            string mode = "LIVE";
+            string mode = playbackTab ? "PLAYBACK" : "LIVE";
             DateTime? t = null;
             int step = 1;
             if (pb)
@@ -548,12 +550,11 @@ namespace IproNvrTool
             lblSeq.ForeColor = seq != null ? Color.Black : Asm.Text;
             lblTime.Text = Asm.FormatTime(pb ? (t.HasValue ? t.Value : DateTime.Now) : DateTime.Now);
             PlaybackEngine first = pb ? engines.Values.FirstOrDefault() : null;
-            ViewCell sel = Grid.Selected;
-            scrub.SetState(pb, first != null ? first.Mode : "STOP", first != null ? first.Speed : 1, first != null ? first.FfStep : 1,
-                pb && sel != null && sel.HasCamera ? Dir.Title(sel.NvrId, sel.Channel) : "");
-            if (pb && sel != null && sel.HasCamera) scrub.SetRecordingCamera(Dir.Nvr(sel.NvrId), sel.Channel);
-            else scrub.SetRecordingCamera(null, 0);
+            scrub.SetState(playbackTab || pb, first != null, first != null ? first.Mode : "STOP", first != null ? first.Speed : 1,
+                first != null ? first.FfStep : 1);
+            scrub.SetCameras(Grid);
             if (pb && t.HasValue) scrub.SetPosition(t.Value, false);
+            else if (!pb && playbackTab) scrub.SetPosition((resumeUtc ?? DateTime.UtcNow.AddMinutes(-5)).ToLocalTime(), false);
             lblLoad.Text = AppLifecycle.LoadText();
         }
 
@@ -601,17 +602,10 @@ namespace IproNvrTool
 
         void BuildOperationPanel()
         {
-            opTabs = new VTabs();
-            opTabs.Dock = DockStyle.Fill;
-            var tCam = new Panel(); tCam.Tag = "nostyle";
-            var tHdd = new Panel(); tHdd.Tag = "nostyle";
-            tCam.BackColor = Asm.Bg;
-            tHdd.BackColor = Asm.Panel2;
-            opTabs.AddPage("Camera", tCam);
-            opTabs.AddPage("HDD", tHdd);
-            opPanel.Controls.Add(opTabs);
-            // tab HDD memakai tombol kecil: panel dipendekkan supaya area gambar lebih luas
-            opTabs.SelectedChanged += delegate { opPanel.Height = opTabs.SelectedIndex == 1 ? HddPage.PanelHeight : Asm.S(181); };
+            camPanel.Dock = DockStyle.Fill;
+            camPanel.Tag = "nostyle";
+            camPanel.BackColor = Asm.Bg;
+            opPanel.Controls.Add(camPanel);
 
             // ---- Camera ----
             pad = new PtzPad();
@@ -700,26 +694,7 @@ namespace IproNvrTool
             put(OpBtn(AsmIcon.None, "Open", "AUX open", delegate { SendCtl("CMD=" + cmbAux.SelectedItem + "&CTRL=OPEN"); }, 80), 682, 128, 82, 34);
             put(OpBtn(AsmIcon.None, "Close", "AUX close", delegate { SendCtl("CMD=" + cmbAux.SelectedItem + "&CTRL=CLOSE"); }, 80), 768, 128, 82, 34);
             cap("AUX", 682, 163, 168);
-            tCam.Controls.Add(cp);
-
-            // ---- HDD (kendali playback, tata letak ala ASM300; dibangun oleh HddPage, dipakai juga Live window) ----
-            ComboBox cs; DateTimePicker dg;
-            Panel h = HddPage.Build(tips, delegate(Action<PlaybackEngine> a) { Each(a); }, delegate(int d) { SkipBy(d); },
-                delegate(DateTime u) { PlayAtUtc(u); }, delegate { GoLive(); }, delegate { QuickDownload(SelectedRef()); }, out cs, out dg);
-            cmbSkip = cs; dtpGo = dg;
-            tHdd.Controls.Add(h);
-        }
-
-        int SkipSeconds()
-        {
-            int[] s = { 10, 30, 60, 300, 600, 1800, 3600 };
-            return s[Math.Max(0, cmbSkip.SelectedIndex)];
-        }
-
-        void SkipBy(int dir)
-        {
-            int sec = SkipSeconds() * dir;
-            Each(delegate(PlaybackEngine e) { e.Skip(sec); });
+            camPanel.Controls.Add(cp);
         }
 
         void Each(Action<PlaybackEngine> a)
@@ -742,8 +717,7 @@ namespace IproNvrTool
         {
             ViewCell c = Grid.Selected;
             bool cam = c != null && c.HasCamera && !c.Playback && AsmApp.Can(Perm.Camera);
-            EnableExceptLabels(opTabs.Pages[0], cam);
-            EnableExceptLabels(opTabs.Pages[1], AsmApp.Can(Perm.Playback));
+            EnableExceptLabels(camPanel, cam);
         }
 
         // =============== PTZ ===============
@@ -981,7 +955,28 @@ namespace IproNvrTool
             playbackTab = pb;
             fp.SetShown("qpb", pb);
             fp.SetShown("dl", pb || (dlPanel != null && dlPanel.Busy));
+            FitBottom();
+            UpdateStatus();
             if (TabModeChanged != null) TabModeChanged();
+        }
+
+        /// <summary>Panel Camera (PTZ) hanya di tab Live; tab Playback memakai garis waktu.</summary>
+        void FitBottom()
+        {
+            hBottom.Visible = !playbackTab;
+            opPanel.Visible = !playbackTab && !hBottom.Collapsed;
+        }
+
+        /// <summary>Loncat dari garis waktu. Bila belum memutar (view kosong), waktunya diingat untuk kamera berikutnya.</summary>
+        void SeekTo(DateTime utc)
+        {
+            if (!Grid.PlaybackMode)
+            {
+                if (!playbackTab) return;
+                resumeUtc = utc;
+                if (!Grid.Cells.Any(c => c.HasCamera)) { lblInfo.Text = "Add a camera to the view to start playback."; UpdateStatus(); return; }
+            }
+            PlayAtUtc(utc);
         }
 
         /// <summary>Tab Playback: putar kamera di view mulai 5 menit lalu; view kosong menunggu kamera ditambahkan.</summary>
@@ -1125,7 +1120,6 @@ namespace IproNvrTool
             foreach (PlaybackEngine e in engines.Values) e.GotoUtc(utc);
             UpdateStatus();
             scrub.SetPosition(utc.ToLocalTime(), true);
-            opTabs.SelectedIndex = 1;
             UpdateOpPanelState();
         }
 
@@ -1137,7 +1131,6 @@ namespace IproNvrTool
             engines.Clear();
             Grid.SetPlaybackMode(false);
             lblInfo.Text = "";                        // jangan tinggalkan teks "Playback: ..." di tampilan live
-            opTabs.SelectedIndex = 0;
             UpdateOpPanelState();
             UpdateStatus();
         }

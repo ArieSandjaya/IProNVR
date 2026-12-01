@@ -183,10 +183,12 @@ namespace IproNvrTool
             pbc = new PlaybackController(grid, this);
             pbc.Info += delegate(string t) { lblInfo.Text = t; };
             pbc.ModeChanged += OnPlaybackModeChanged;
-            ctl.Pb = pbc;
             scrub.Dock = DockStyle.Bottom;
             scrub.Seek += delegate(DateTime local) { if (pbc.Active) PlayAll(local.ToUniversalTime()); };
-            scrub.Command += delegate(PbCommand c) { int sec = ctl.SkipSeconds; pbc.Each(delegate(PlaybackEngine e) { PbCommands.Apply(e, c, sec); }); UpdateScrub(); };
+            scrub.Command += delegate(PbCommand c) { int sec = scrub.SkipSeconds; pbc.Each(delegate(PlaybackEngine e) { PbCommands.Apply(e, c, sec); }); UpdateScrub(); };
+            scrub.ShuttleChanged += delegate(int level) { pbc.Each(delegate(PlaybackEngine e) { PbCommands.Shuttle(e, level); }); UpdateScrub(); };
+            scrub.RangeChanged += delegate(DateTime ra, DateTime rb) { if (fp.IsOpen("dl")) dlp.SetRange(ra, rb); };
+            scrub.QuickExport += delegate { ViewCell qc = grid.Selected; if (qc != null && qc.HasCamera) QuickDownload(qc.Ref); else MessageBox.Show("Select an image area that contains a camera."); };
             scrub.SpeedChosen += delegate(double v) { pbc.Each(delegate(PlaybackEngine e) { e.SetSpeed(v); }); UpdateScrub(); };
             scrub.ExportRange += delegate(DateTime ra, DateTime rb)
             {
@@ -194,14 +196,13 @@ namespace IproNvrTool
                 if (rc == null) { MessageBox.Show("Select the picture area that contains the camera first."); return; }
                 if (!fp.Visible) { fp.Visible = true; handle.Collapsed = false; handle.Invalidate(); }
                 fp.Open("dl");
-                dlp.Range(rc, ra, rb);
+                if (!dlp.SetRange(ra, rb) && !dlp.Busy) MessageBox.Show("The selected range is empty or too close to the present.", "Export");
             };
             pbTimer.Interval = 500;
             pbTimer.Tick += delegate { PlaybackTick(); };
             pbTimer.Start();
-            ctl.QuickDownloadRequested += delegate(CamRef r) { QuickDownload(r); };
             hBottom.Dock = DockStyle.Bottom;
-            hBottom.Click += delegate { ctl.Visible = !ctl.Visible; hBottom.Collapsed = !ctl.Visible; hBottom.Invalidate(); };
+            hBottom.Click += delegate { hBottom.Collapsed = !hBottom.Collapsed; FitBottom(); hBottom.Invalidate(); };
             grid.SelectionChanged += delegate { ctl.RefreshState(); qpp.RefreshCamera(); dlp.RefreshCamera(); };
             grid.CamerasChanged += delegate { ctl.RefreshState(); qpp.RefreshCamera(); dlp.RefreshCamera(); };
             grid.CellImageClicked += delegate(ViewCell vc, PointF p) { if (!vc.Playback) ctl.Center(p); };
@@ -225,11 +226,14 @@ namespace IproNvrTool
         void PlayCamera(CamRef r, DateTime utc)
         {
             StopSeq();
-            if (PlayAll(utc))
-            {
-                ctl.ShowTab(true);
-                ctl.RefreshState();
-            }
+            if (PlayAll(utc)) ctl.RefreshState();
+        }
+
+        /// <summary>Panel Camera saat live; saat playback diganti garis waktu.</summary>
+        void FitBottom()
+        {
+            hBottom.Visible = !pbc.Active;
+            ctl.Visible = !pbc.Active && !hBottom.Collapsed;
         }
 
         /// <summary>Putar semua kamera di tampilan dari waktu ini dan pindahkan bar playback ke sana.</summary>
@@ -244,19 +248,16 @@ namespace IproNvrTool
         void UpdateScrub()
         {
             PlaybackEngine e = pbc.First;
-            ViewCell c = grid.Selected;
             modeButtons.SetState(pbc.Active);
-            scrub.SetState(pbc.Active, e != null ? e.Mode : "STOP", e != null ? e.Speed : 1, e != null ? e.FfStep : 1,
-                pbc.Active && c != null && c.HasCamera ? Dir.Title(c.NvrId, c.Channel) : "");
-            if (pbc.Active && c != null && c.HasCamera) scrub.SetRecordingCamera(Dir.Nvr(c.NvrId), c.Channel);
-            else scrub.SetRecordingCamera(null, 0);
+            scrub.SetState(pbc.Active, e != null, e != null ? e.Mode : "STOP", e != null ? e.Speed : 1, e != null ? e.FfStep : 1);
+            scrub.SetCameras(grid);
         }
 
         void OnPlaybackModeChanged()
         {
             bool pb = pbc.Active;
             UpdateScrub();
-            ctl.ShowTab(pb);
+            FitBottom();
             ctl.RefreshState();
             if (!pb) lblInfo.Text = "Live";
         }

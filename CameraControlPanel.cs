@@ -4,27 +4,22 @@ using System.Windows.Forms;
 
 namespace IproNvrTool
 {
-    /// <summary>Panel di bawah area gambar pada Live window: tab Camera (PTZ, fokus, iris, preset, AUX) dan tab Playback
-    /// (pilih waktu lalu buka di Operation window, Quick download). Kamera sasaran = area yang sedang dipilih.</summary>
+    /// <summary>Panel Camera di bawah area gambar pada Live window (PTZ, fokus, iris, preset, AUX). Kamera sasaran = area
+    /// yang sedang dipilih. Saat playback panel ini diganti garis waktu.</summary>
     public class CameraControlPanel : Panel
     {
         readonly Func<ViewCell> selected;
-        readonly VTabs tabs = new VTabs();
         readonly Panel tCam = new Panel();
-        readonly Panel tPb = new Panel();
         PtzPad pad;
         AsmButton btnCenter;
         TrackBar trkSpeed, trkZoom;
         NumericUpDown numPreset;
         ComboBox cmbAux;
-        DateTimePicker dtpGo;
         readonly System.Windows.Forms.Timer holdTimer = new System.Windows.Forms.Timer();
         readonly SerialWorker ptz = new SerialWorker(200);
         readonly ToolTip tips = new ToolTip();
         int holdPan, holdTilt, holdZoom;
         NvrRecord holdNvr; int holdCh;
-
-        public event Action<CamRef> QuickDownloadRequested;
 
         public bool CenterMode { get { return btnCenter != null && btnCenter.Checked; } }
 
@@ -34,22 +29,16 @@ namespace IproNvrTool
             Tag = "nostyle";
             BackColor = Asm.Panel;
             Height = Asm.S(181);
-            tabs.Dock = DockStyle.Fill;
-            tCam.Tag = "nostyle"; tPb.Tag = "nostyle";
+            tCam.Dock = DockStyle.Fill;
+            tCam.Tag = "nostyle";
             tCam.BackColor = Asm.Bg;
-            tPb.BackColor = Asm.Panel2;
-            tabs.AddPage("Camera", tCam);
-            tabs.AddPage("HDD", tPb);
-            Controls.Add(tabs);
-            // tab HDD memakai tombol kecil: panel dipendekkan supaya area gambar lebih luas
-            tabs.SelectedChanged += delegate { Height = tabs.SelectedIndex == 1 ? HddPage.PanelHeight : Asm.S(181); };
+            Controls.Add(tCam);
             holdTimer.Interval = 350;
             holdTimer.Tick += delegate
             {
                 if (holdPan != 0 || holdTilt != 0 || holdZoom != 0) SendMove(holdPan, holdTilt, holdZoom);
             };
             BuildCamera();
-            BuildPlayback();
             RefreshState();
         }
 
@@ -184,53 +173,6 @@ namespace IproNvrTool
             tCam.Controls.Add(cp);
         }
 
-        /// <summary>Diisi Live window: playback berjalan di tampilan yang sama.</summary>
-        public PlaybackController Pb;
-        ComboBox cmbSkip;
-
-        void BuildPlayback()
-        {
-            ComboBox cs; DateTimePicker dg;
-            Panel h = HddPage.Build(tips,
-                delegate(Action<PlaybackEngine> a) { if (Pb != null) Pb.Each(a); },
-                delegate(int d) { SkipBy(d); },
-                delegate(DateTime u) { if (Pb != null && SelRef() != null) Pb.PlayAtUtc(u); },
-                delegate { if (Pb != null) Pb.Exit(); },
-                delegate { CamRef r = SelRef(); if (r != null && QuickDownloadRequested != null) QuickDownloadRequested(r); },
-                out cs, out dg);
-            cmbSkip = cs; dtpGo = dg;
-            tPb.Controls.Add(h);
-        }
-
-        /// <summary>SKIP TIME yang dipilih di tab Playback (detik).</summary>
-        public int SkipSeconds
-        {
-            get
-            {
-                int[] sec = { 10, 30, 60, 300, 600, 1800, 3600 };
-                return sec[Math.Max(0, cmbSkip.SelectedIndex)];
-            }
-        }
-
-        void SkipBy(int dir)
-        {
-            int sk = SkipSeconds * dir;
-            if (Pb != null) Pb.Each(delegate(PlaybackEngine e) { e.Skip(sk); });
-        }
-
-        /// <summary>Pindah ke tab Playback (saat playback mulai) atau Camera (kembali ke live).</summary>
-        public void ShowTab(bool playback)
-        {
-            tabs.SelectedIndex = playback ? 1 : 0;
-        }
-
-        CamRef SelRef()
-        {
-            ViewCell c = selected();
-            return c != null && c.HasCamera ? c.Ref : null;
-        }
-
-        /// <summary>Panggil saat pilihan area / isi kamera berubah.</summary>
         static void EnableExceptLabels(Control root, bool on)
         {
             foreach (Control k in root.Controls)
@@ -241,12 +183,12 @@ namespace IproNvrTool
             }
         }
 
+        /// <summary>Panggil saat pilihan area / isi kamera berubah.</summary>
         public void RefreshState()
         {
             ViewCell c = selected();
             bool cam = c != null && c.HasCamera && !c.Playback && AsmApp.Can(Perm.Camera);
             EnableExceptLabels(tCam, cam);
-            EnableExceptLabels(tPb, AsmApp.Can(Perm.Playback) && ((Pb != null && Pb.Active) || (c != null && c.HasCamera)));
         }
 
         // ---- PTZ ----

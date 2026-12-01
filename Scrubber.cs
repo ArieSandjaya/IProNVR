@@ -7,9 +7,50 @@ using System.Windows.Forms;
 
 namespace IproNvrTool
 {
-    public enum PbCommand { SkipBack, Rew, PrevFrame, Reverse, Pause, Play, NextFrame, FastForward, SkipForward }
+    public enum PbCommand { SkipBack, PrevFrame, Reverse, Pause, Play, NextFrame, SkipForward }
 
-    /// <summary>Tombol PLAYBACK / LIVE di toolbar atas, di sebelah tombol "Kosongkan semua area". Tombol mode yang aktif disorot.</summary>
+    /// <summary>Perintah dari bar playback (Scrubber) ke engine.</summary>
+    public static class PbCommands
+    {
+        public static void Apply(PlaybackEngine e, PbCommand c, int skipSeconds)
+        {
+            switch (c)
+            {
+                case PbCommand.SkipBack: e.Skip(-skipSeconds); break;
+                case PbCommand.PrevFrame: e.Step(false); break;
+                case PbCommand.Reverse: e.Reverse(); break;
+                case PbCommand.Pause: e.Pause(); break;
+                case PbCommand.Play: e.Play(); break;
+                case PbCommand.NextFrame: e.Step(true); break;
+                case PbCommand.SkipForward: e.Skip(skipSeconds); break;
+            }
+        }
+
+        /// <summary>Kecepatan pada tingkat shuttle 1..5; tingkat 6 = cepat maju / mundur oleh NVR.</summary>
+        public static readonly double[] ShuttleSpeeds = { 0.5, 1, 2, 4, 8 };
+        public const int ShuttleMax = 6;
+
+        /// <summary>Shuttle: level &gt; 0 maju, &lt; 0 mundur, 0 = jeda.</summary>
+        public static void Shuttle(PlaybackEngine e, int level)
+        {
+            if (level == 0) { e.Pause(); return; }
+            bool forward = level > 0;
+            int m = Math.Min(ShuttleMax, Math.Abs(level));
+            if (m == ShuttleMax)
+            {
+                // FF / REW: tiap pengiriman ulang menaikkan STEP di NVR (maks. 8). Dipanggil saat masuk tingkat ini dan
+                // diulang berkala selama shuttle ditahan di ujung.
+                if (e.Mode == (forward ? "FF" : "REW") && e.FfStep >= 8) return;
+                if (forward) e.FastForward(); else e.FastReverse();
+                return;
+            }
+            e.SetSpeed(ShuttleSpeeds[m - 1]);
+            if (forward) { if (e.Mode != "PLAY") e.Play(); }
+            else if (e.Mode != "BPLAY") e.Reverse();
+        }
+    }
+
+    /// <summary>Tombol PLAYBACK / LIVE di toolbar jendela live tambahan. Tombol mode yang aktif disorot.</summary>
     public class ModeButtons
     {
         public readonly AsmButton Playback, Live;
@@ -45,115 +86,261 @@ namespace IproNvrTool
         }
     }
 
-    /// <summary>Bar playback ala XProtect Smart Client di bawah area gambar: kontrol putar di atas, garis waktu yang bergerak di bawah
-    /// penanda tetap di tengah, dan slider zoom. Hanya tampil saat playback; tombol PLAYBACK / LIVE ada di toolbar atas (ModeButtons).
-    /// Seret garis waktu atau klik untuk loncat; roda mouse = zoom; klik kanan = menu.</summary>
+    /// <summary>Garis waktu playback gaya XProtect Smart Client di bawah area gambar: penanda biru tetap di tengah dengan tanggal
+    /// dan jam; dua jalur rekaman (kamera terpilih dan semua kamera di view); satu baris kontrol (pilih rentang, kecepatan,
+    /// gambar sebelumnya / berikutnya, putar mundur / maju, shuttle, urutan rekaman, rentang garis waktu); kolom Export di kanan.
+    /// Seret = geser waktu, klik ganda = loncat, roda mouse = geser waktu, Ctrl + roda = zoom, klik kanan = menu.</summary>
     public class Scrubber : Control
     {
-        static readonly int[] Spans = { 60, 300, 600, 1800, 3600, 10800, 21600, 43200, 86400 };   // detik yang terlihat
-        static readonly int[] TickMajor = { 10, 60, 120, 300, 600, 1800, 3600, 7200, 14400 };     // jarak label (detik)
-        static readonly int[] TickMinor = { 2, 10, 30, 60, 120, 300, 600, 1800, 3600 };
-        static readonly string[] SpanText = { "1 minute", "5 minutes", "10 minutes", "30 minutes", "1 hour", "3 hours", "6 hours", "12 hours", "24 hours" };
+        static readonly int[] Spans = { 60, 300, 600, 1200, 1800, 3600, 10800, 21600, 43200, 86400 };   // detik yang terlihat
+        static readonly int[] TickMajor = { 10, 60, 120, 300, 300, 600, 1800, 3600, 7200, 14400 };      // jarak label (detik)
+        static readonly int[] TickMinor = { 2, 10, 30, 60, 60, 120, 300, 600, 1800, 3600 };
+        static readonly string[] SpanText = { "1 minute", "5 minutes", "10 minutes", "20 minutes", "30 minutes", "1 hour", "3 hours", "6 hours", "12 hours", "24 hours" };
         static readonly double[] SpeedValues = { 0.25, 0.5, 1, 2, 4, 8, 16 };
-        static readonly Color SelColor = Color.FromArgb(250, 204, 21);
+        static readonly int[] SkipValues = { 10, 30, 60, 300, 600, 1800, 3600 };
+        static readonly string[] SkipText = { "10 seconds", "30 seconds", "1 minute", "5 minutes", "10 minutes", "30 minutes", "1 hour" };
+
+        static readonly Color Back = Color.FromArgb(14, 15, 16);
+        static readonly Color RulerBack = Color.FromArgb(24, 26, 28);
+        static readonly Color TrackBack = Color.FromArgb(46, 48, 50);
+        static readonly Color RecColor = Color.FromArgb(200, 36, 22);
+        static readonly Color Blue = Color.FromArgb(107, 174, 224);
 
         class Hit
         {
             public string Id;
             public Rectangle R;
             public string Tip;
+            public bool On = true;
             public Action Act;
         }
 
-        int spanIdx = 1;
-        bool playback;
+        /// <summary>Letak semua bagian untuk lebar saat ini. Rectangle.Empty = disembunyikan (jendela sempit).</summary>
+        class Lay
+        {
+            public int Tw;                  // lebar area garis waktu (kiri kolom Export)
+            public Rectangle Sel, SelDlg, One, Speed, Prev, Rev, Shuttle, Play, Next, SkipB, SeqB, SeqF, SkipF, Span, SpanMinus, SpanPlus;
+            public Rectangle SpeedMinus, SpeedPlus, Track1, Track2, Legend, Export, Quick;
+            public int Div;                 // garis pemisah di antara tombol urutan
+        }
+
+        int spanIdx = 3;
+        int skipIdx = 1;
+        bool shown, playing;
         string mode = "STOP";
         double speed = 1;
         int step = 1;
         string camera = "";
         DateTime? pos;                  // posisi playback (waktu lokal) = waktu di bawah penanda tengah
-        bool pressing, panned, zoomDrag;
+        bool pressing, panned, pressOnTime;
         int pressX;
         DateTime pressPos, dragTime;
+        DateTime? scrollTime;           // sedang digeser dengan roda mouse
+        string sliderDrag = "";         // "speed", "span", "shuttle"
+        int shuttleLevel, shuttlePending;
+        float shuttlePos;               // -1..1
+        bool shuttleUsed;
+        double speedBeforeShuttle = 1;
         int holdUntil;                  // abaikan posisi lama dari engine sebentar setelah loncat
         DateTime? holdTarget;
-        DateTime? selA, selB;           // rentang untuk download
+        DateTime? selA, selB;           // rentang untuk ekspor
         int dragHandle;                 // 0 tidak ada, 1 = awal, 2 = akhir
         DateTime menuTime;
         string hotId = "", downId = "";
-        readonly ContextMenuStrip menu;
-        readonly ContextMenuStrip speedMenu;
+        bool seeking, seekForward;
+        DateTime seekFrom;
+        int seekStarted, jumpedAt;
+        DateTime? jumpedTo;             // hasil lompatan urutan terakhir
+        string notice = "";
+        int noticeUntil;
+        readonly ContextMenuStrip menu, speedMenu, skipMenu, legendMenu;
         readonly ToolTip tips = new ToolTip();
+        readonly Timer scrollTimer = new Timer();
+        readonly Timer shuttleTimer = new Timer();
+        readonly Timer repeatTimer = new Timer();     // shuttle ditahan di ujung: FF / REW makin cepat
+        readonly Timer seekTimer = new Timer();
         readonly RecordingTrack rec;    // blok merah = periode yang ada rekamannya
-        static readonly Color RecColor = Color.FromArgb(196, 58, 48);
 
         /// <summary>Loncat ke waktu lokal ini.</summary>
         public event Action<DateTime> Seek;
-        /// <summary>Dipicu bila pengguna memilih download rentang (waktu lokal awal, akhir).</summary>
+        /// <summary>Tombol Export: rentang terpilih (waktu lokal awal, akhir).</summary>
         public event Action<DateTime, DateTime> ExportRange;
+        /// <summary>Rentang terpilih berubah (panel Export ikut diperbarui).</summary>
+        public event Action<DateTime, DateTime> RangeChanged;
+        public event Action QuickExport;
         public event Action<PbCommand> Command;
         public event Action<double> SpeedChosen;
+        /// <summary>Tingkat shuttle (-6..6, 0 = dilepas / jeda).</summary>
+        public event Action<int> ShuttleChanged;
 
-        public bool Dragging { get { return (pressing && panned) || dragHandle != 0; } }
+        public bool Dragging { get { return (pressing && panned) || dragHandle != 0 || scrollTime.HasValue; } }
+
+        /// <summary>Lama lompatan tombol skip (detik).</summary>
+        public int SkipSeconds { get { return SkipValues[skipIdx]; } }
 
         public Scrubber()
         {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            Height = FullHeight;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            Height = Asm.S(134);
             Visible = false;
             Dock = DockStyle.Bottom;
-            BackColor = Asm.Bg;
+            BackColor = Back;
             Tag = "nostyle";
+            TabStop = false;
             rec = new RecordingTrack(RecordingChanged);
+
+            skipMenu = Asm.Menu();
+            AddSkipItems(skipMenu.Items);
+            Asm.StyleMenu(skipMenu);
+
             menu = Asm.Menu();
-            for (int i = 0; i < Spans.Length; i++)
-            {
-                int k = i;
-                Asm.Item(menu, "Zoom " + SpanText[i], delegate { SetSpan(k); });
-            }
-            menu.Items.Add(new ToolStripSeparator());
             Asm.Item(menu, "Go to date/time...", delegate { GoTo(); });
+            menu.Items.Add(new ToolStripSeparator());
             Asm.Item(menu, "Set range start here", delegate { SetSel(true); });
             Asm.Item(menu, "Set range end here", delegate { SetSel(false); });
             Asm.Item(menu, "Export selected range...", delegate { DoExport(); });
             Asm.Item(menu, "Clear range", delegate { ClearSel(); });
+            menu.Items.Add(new ToolStripSeparator());
+            var skip = Asm.Item(menu, "Skip time", null);
+            AddSkipItems(skip.DropDownItems);
+            var zoom = Asm.Item(menu, "Time span", null);
+            for (int i = 0; i < Spans.Length; i++)
+            {
+                int k = i;
+                Asm.Sub(zoom, SpanText[i], delegate { SetSpan(k); });
+            }
             Asm.StyleMenu(menu);
+
             speedMenu = Asm.Menu();
             foreach (double v0 in SpeedValues)
             {
                 double v = v0;
-                var it = Asm.Item(speedMenu, SpeedText(v), delegate { speed = v; Invalidate(); Action<double> h = SpeedChosen; if (h != null) h(v); });
+                var it = Asm.Item(speedMenu, SpeedText(v), delegate { ChooseSpeed(v); });
                 it.Tag = v;
             }
             Asm.StyleMenu(speedMenu);
+
+            legendMenu = Asm.Menu();
+            AddLegend(RecColor, "Recording (recording periods are shown for i-PRO NVRs)");
+            AddLegend(TrackBack, "No recording, or not loaded yet");
+            AddLegend(Blue, "Playback time");
+            AddLegend(Color.White, "Selected time range");
+            Asm.StyleMenu(legendMenu);
+
+            scrollTimer.Interval = 350;
+            scrollTimer.Tick += delegate
+            {
+                scrollTimer.Stop();
+                if (!scrollTime.HasValue) return;
+                DateTime t = scrollTime.Value;
+                scrollTime = null;
+                JumpTo(t);
+            };
+            shuttleTimer.Interval = 150;     // kirim perintah hanya bila tingkat shuttle bertahan sebentar
+            shuttleTimer.Tick += delegate { shuttleTimer.Stop(); ApplyShuttle(); };
+            repeatTimer.Interval = 2000;
+            repeatTimer.Tick += delegate
+            {
+                Action<int> h = ShuttleChanged;
+                if (sliderDrag == "shuttle" && Math.Abs(shuttleLevel) == PbCommands.ShuttleMax && h != null) h(shuttleLevel);
+                else repeatTimer.Stop();
+            };
+            seekTimer.Interval = 200;
+            seekTimer.Tick += delegate { CheckSeek(); };
         }
 
-        static int FullHeight { get { return Asm.S(128); } }
+        void AddSkipItems(ToolStripItemCollection items)
+        {
+            for (int i = 0; i < SkipValues.Length; i++)
+            {
+                int k = i;
+                var it = new ToolStripMenuItem("Skip " + SkipText[i]);
+                it.Tag = "skip" + i;
+                it.Checked = i == skipIdx;
+                it.Click += delegate
+                {
+                    skipIdx = k;
+                    CheckSkipItems(skipMenu.Items);
+                    foreach (ToolStripItem m in menu.Items)
+                    {
+                        var sub = m as ToolStripMenuItem;
+                        if (sub != null) CheckSkipItems(sub.DropDownItems);
+                    }
+                    Invalidate();
+                };
+                items.Add(it);
+            }
+        }
+
+        void CheckSkipItems(ToolStripItemCollection items)
+        {
+            foreach (ToolStripItem m in items)
+            {
+                var it = m as ToolStripMenuItem;
+                if (it != null && it.Tag is string && ((string)it.Tag).StartsWith("skip", StringComparison.Ordinal))
+                    it.Checked = (string)it.Tag == "skip" + skipIdx;
+            }
+        }
+
+        void AddLegend(Color c, string text)
+        {
+            var bmp = new Bitmap(16, 16);
+            using (Graphics g = Graphics.FromImage(bmp))
+            using (var b = new SolidBrush(c)) g.FillRectangle(b, 2, 4, 12, 8);
+            var it = Asm.Item(legendMenu, text, null);
+            it.Image = bmp;
+        }
 
         // ---------- keadaan dari luar ----------
 
-        /// <summary>Dipanggil berkala oleh tampilan: sedang playback atau live, mode engine, kecepatan, STEP FF/REW, dan nama kamera.</summary>
-        public void SetState(bool isPlayback, string engineMode, double engineSpeed, int ffStep, string cameraName)
+        /// <summary>Dipanggil berkala oleh tampilan: apakah garis waktu ditampilkan, apakah ada yang sedang diputar, mode engine,
+        /// kecepatan, dan STEP FF/REW.</summary>
+        public void SetState(bool show, bool isPlaying, string engineMode, double engineSpeed, int ffStep)
         {
             engineMode = engineMode ?? "STOP";
-            cameraName = cameraName ?? "";
-            if (isPlayback == playback && engineMode == mode && engineSpeed == speed && ffStep == step && cameraName == camera) return;
-            if (isPlayback != playback)
+            if (show == shown && isPlaying == playing && engineMode == mode && engineSpeed == speed && ffStep == step) return;
+            if (show != shown)
             {
-                playback = isPlayback;
-                Visible = playback;
-                pressing = panned = zoomDrag = false;
-                dragHandle = 0;
-                if (!playback) { pos = null; holdTarget = null; selA = selB = null; }
+                shown = show;
+                Visible = show;
+                ResetInput();
+                if (!show) { pos = null; holdTarget = null; selA = selB = null; camera = ""; rec.SetCameras(null, null); }
             }
-            mode = engineMode; speed = engineSpeed; step = ffStep; camera = cameraName;
+            playing = isPlaying; mode = engineMode; speed = engineSpeed; step = ffStep;
             Invalidate();
         }
 
-        /// <summary>Kamera yang periode rekamannya ditampilkan di garis waktu (null = tidak ada).</summary>
-        public void SetRecordingCamera(NvrRecord nvr, int channel)
+        void ResetInput()
         {
-            if (rec.SetCamera(nvr, channel)) Invalidate();
+            pressing = panned = false;
+            scrollTime = null; scrollTimer.Stop();
+            shuttleTimer.Stop(); repeatTimer.Stop(); shuttleLevel = shuttlePending = 0; shuttlePos = 0; shuttleUsed = false;
+            sliderDrag = ""; dragHandle = 0; downId = "";
+            seeking = false; seekTimer.Stop(); jumpedTo = null; rec.CancelSeek();
+        }
+
+        /// <summary>Kamera yang periode rekamannya ditampilkan: area terpilih (jalur atas) dan semua kamera di view (jalur bawah).</summary>
+        public void SetCameras(ViewGrid grid)
+        {
+            if (!shown) return;
+            RecCamera one = null;
+            var all = new List<RecCamera>();
+            string name = "";
+            if (grid != null)
+            {
+                ViewCell sel = grid.Selected;
+                if (sel != null && sel.HasCamera)
+                {
+                    name = Dir.Title(sel.NvrId, sel.Channel);
+                    one = new RecCamera(Dir.Nvr(sel.NvrId), sel.Channel);
+                }
+                foreach (ViewCell c in grid.Cells)
+                    if (c.HasCamera) all.Add(new RecCamera(Dir.Nvr(c.NvrId), c.Channel));
+            }
+            bool nameChanged = name != camera;
+            camera = name;
+            if (nameChanged && seeking) { seeking = false; seekTimer.Stop(); rec.CancelSeek(); }
+            if (rec.SetCameras(one, all) || nameChanged) Invalidate();
         }
 
         void RecordingChanged()
@@ -183,75 +370,188 @@ namespace IproNvrTool
 
         // ---------- geometri ----------
 
-        Rectangle RulerRect { get { return new Rectangle(0, Asm.S(34), Width, Asm.S(40)); } }
-        Rectangle TrackRect { get { return new Rectangle(0, Asm.S(76), Width, Asm.S(18)); } }
-        Rectangle TimeBox { get { return new Rectangle(Width / 2 - Asm.S(105), Asm.S(35), Asm.S(210), Asm.S(19)); } }
-        int BottomY { get { return Asm.S(99); } }
-        Rectangle ZoomTrack { get { return new Rectangle(Width - Asm.S(150), BottomY, Asm.S(110), Asm.S(26)); } }
-
-        double SecondsPerPixel { get { return (double)Spans[spanIdx] / Math.Max(1, Width); } }
-
-        DateTime Center { get { return Dragging && pressing ? dragTime : (pos ?? DateTime.Now); } }
-
-        int XOf(DateTime t)
+        Lay Geometry()
         {
-            double x = Width / 2 + (t - Center).TotalSeconds / SecondsPerPixel;
-            return (int)Math.Max(-10000, Math.Min(10000, x));
-        }
+            var l = new Lay();
+            int colW = Width >= Asm.S(640) ? Asm.S(146) : Asm.S(106);
+            l.Tw = Math.Max(Asm.S(200), Width - colW);
+            l.Track1 = new Rectangle(0, Asm.S(43), l.Tw, Asm.S(14));
+            l.Track2 = new Rectangle(0, Asm.S(60), l.Tw, Asm.S(14));
+            l.Legend = new Rectangle(l.Tw - Asm.S(18), l.Track1.Top, Asm.S(18), l.Track2.Bottom - l.Track1.Top);
+            int bw = Width - l.Tw - Asm.S(20);
+            l.Export = new Rectangle(l.Tw + Asm.S(10), Asm.S(10), bw, Asm.S(30));
+            l.Quick = new Rectangle(l.Tw + Asm.S(10), Asm.S(48), bw, Asm.S(30));
 
-        DateTime TimeAt(int x) { return Center.AddSeconds((x - Width / 2) * SecondsPerPixel); }
+            int y = Asm.S(80), h = Asm.S(30);
+            l.Sel = new Rectangle(Asm.S(8), y, Asm.S(28), h);
+            l.SelDlg = new Rectangle(Asm.S(40), y, Asm.S(28), h);
+            int leftEnd = Asm.S(76);
 
-        static DateTime NotFuture(DateTime t) { DateTime now = DateTime.Now; return t > now ? now : t; }
-
-        List<Hit> Hits()
-        {
-            var l = new List<Hit>();
-            Action<string, Rectangle, string, Action> add = delegate(string id, Rectangle r, string tip, Action act)
+            // jendela sempit: slider diperpendek, lalu slider kecepatan, tombol skip, dan slider rentang disembunyikan
+            int spdW = 0, shW = 0, spanW = 0, group = 0, leftPart = 0;
+            bool skip = true;
+            for (int level = 0; level < 5; level++)
             {
-                var h = new Hit(); h.Id = id; h.R = r; h.Tip = tip; h.Act = act; l.Add(h);
-            };
-            if (!playback) return l;
-
-            int y = Asm.S(4), h2 = Asm.S(27), w = Asm.S(30), gap = Asm.S(4);
-            add("sel", new Rectangle(Asm.S(8), y, w, h2), "Select a time range on the timeline", delegate { ToggleSel(); });
-            add("seldlg", new Rectangle(Asm.S(8) + w + gap, y, w, h2), "Set the start and end time of the range", delegate { SelDialog(); });
-            int leftEnd = Asm.S(8) + 2 * (w + gap);
-            if (selA.HasValue && selB.HasValue)
-            {
-                add("dl", new Rectangle(leftEnd, y, Asm.S(88), h2), "Export the selected range", delegate { DoExport(); });
-                add("clear", new Rectangle(leftEnd + Asm.S(88) + gap, y, w, h2), "Clear the range", delegate { ClearSel(); });
-                leftEnd += Asm.S(88) + w + 2 * gap;
+                spdW = level == 0 ? Asm.S(120) : level == 1 ? Asm.S(84) : 0;
+                shW = level == 0 ? Asm.S(130) : level < 3 ? Asm.S(90) : Asm.S(60);
+                spanW = level == 0 ? Asm.S(130) : level < 3 ? Asm.S(96) : level == 3 ? Asm.S(52) : 0;
+                skip = level < 3;
+                leftPart = Asm.S(30) + Asm.S(4) + (spdW > 0 ? spdW + Asm.S(6) : 0) + Asm.S(26) + Asm.S(30);
+                int rightPart = Asm.S(30) + Asm.S(26) + Asm.S(8) + 2 * Asm.S(26) + Asm.S(8) + (skip ? 2 * Asm.S(26) : 0);
+                group = leftPart + shW + rightPart;
+                if (leftEnd + group + Asm.S(8) + spanW + Asm.S(8) <= l.Tw) break;
             }
-            string[] ids = { "skipb", "rew", "prevf", "rev", "pause", "play", "nextf", "ff", "skipf" };
-            string[] captions = { "Back by SKIP TIME", "Fast reverse (press again = faster)", "Previous image", "Play backward", "Pause",
-                             "Play forward", "Next image", "Fast forward (press again = faster)", "Forward by SKIP TIME" };
-            // jendela sempit: tombol putar dikecilkan agar tombol kecepatan tetap terlihat
-            int speedW = Asm.S(76), margin = Asm.S(8);
-            int room = Width - leftEnd - speedW - 3 * margin;
-            int pw = Math.Max(Asm.S(16), Math.Min(w, (room - (ids.Length - 1) * gap) / ids.Length));
-            int total = ids.Length * pw + (ids.Length - 1) * gap;
-            int x = Math.Max(leftEnd + margin, Math.Min(Width / 2 - total / 2, Width - speedW - 2 * margin - total));
-            for (int i = 0; i < ids.Length; i++)
+            l.Span = new Rectangle(l.Tw - Asm.S(8) - spanW, y, spanW, h);
+            int x = l.Tw / 2 - shW / 2 - leftPart;                  // shuttle tepat di bawah penanda waktu
+            x = Math.Max(leftEnd, Math.Min(x, l.Span.Left - Asm.S(8) - group));
+            Func<int, Rectangle> take = delegate(int w) { var r = new Rectangle(x, y, w, h); x += w; return r; };
+            l.One = take(Asm.S(30)); x += Asm.S(4);
+            if (spdW > 0) { l.Speed = take(spdW); x += Asm.S(6); }
+            l.Prev = take(Asm.S(26));
+            l.Rev = take(Asm.S(30));
+            l.Shuttle = take(shW);
+            l.Play = take(Asm.S(30));
+            l.Next = take(Asm.S(26)); x += Asm.S(8);
+            if (skip) l.SkipB = take(Asm.S(26));
+            l.SeqB = take(Asm.S(26));
+            l.Div = x + Asm.S(4); x += Asm.S(8);
+            l.SeqF = take(Asm.S(26));
+            if (skip) l.SkipF = take(Asm.S(26));
+
+            int end = Asm.S(22);
+            if (l.Speed.Width > 0)
             {
-                PbCommand c = (PbCommand)i;
-                add(ids[i], new Rectangle(x + i * (pw + gap), y, pw, h2), captions[i], delegate { Action<PbCommand> a = Command; if (a != null) a(c); });
+                l.SpeedMinus = new Rectangle(l.Speed.Left, y, end, h);
+                l.SpeedPlus = new Rectangle(l.Speed.Right - end, y, end, h);
             }
-            Rectangle sp = new Rectangle(Math.Max(x + total + margin, Width - speedW - margin), y, speedW, h2);
-            add("speed", sp, "Playback speed (0.25x - 16x)", delegate { ShowSpeedMenu(sp); });
-            add("time", TimeBox, "Go to date / time", delegate { GoTo(); });
-            Rectangle z = ZoomTrack;
-            add("zout", new Rectangle(z.Left - Asm.S(24), z.Top, Asm.S(22), Asm.S(24)), "Zoom out (longer time span)", delegate { SetSpan(spanIdx + 1); });
-            add("zin", new Rectangle(z.Right + Asm.S(2), z.Top, Asm.S(22), Asm.S(24)), "Zoom in (shorter time span)", delegate { SetSpan(spanIdx - 1); });
+            l.SpanMinus = new Rectangle(l.Span.Left, y, Math.Min(end, spanW / 2), h);
+            l.SpanPlus = new Rectangle(l.Span.Right - l.SpanMinus.Width, y, l.SpanMinus.Width, h);
             return l;
         }
 
+        /// <summary>Jalur geser tombol bundar di dalam slider.</summary>
+        static Rectangle Rail(Rectangle slider, Rectangle minus)
+        {
+            int pad = minus.Width + Asm.S(8);
+            return new Rectangle(slider.Left + pad, slider.Top, Math.Max(0, slider.Width - 2 * pad), slider.Height);
+        }
+
+        static int Middle(Lay l) { return l.Tw / 2; }
+
+        double SecondsPerPixel { get { return (double)Spans[spanIdx] / Math.Max(1, Geometry().Tw); } }
+
+        DateTime Center
+        {
+            get
+            {
+                if (scrollTime.HasValue) return scrollTime.Value;
+                if (pressing && panned) return dragTime;
+                return pos ?? DateTime.Now;
+            }
+        }
+
+        int XOf(DateTime t, int tw, double spp)
+        {
+            double x = tw / 2 + (t - Center).TotalSeconds / spp;
+            return (int)Math.Max(-10000, Math.Min(10000, x));
+        }
+
+        DateTime TimeAt(int x)
+        {
+            Lay l = Geometry();
+            return Center.AddSeconds((x - Middle(l)) * SecondsPerPixel);
+        }
+
+        static DateTime NotFuture(DateTime t) { DateTime now = DateTime.Now; return t > now ? now : t; }
+
+        // ---------- tombol ----------
+
+        List<Hit> Hits(Lay l)
+        {
+            var list = new List<Hit>();
+            Action<string, Rectangle, string, bool, Action> add = delegate(string id, Rectangle r, string tip, bool on, Action act)
+            {
+                if (r.Width <= 0) return;
+                var h = new Hit(); h.Id = id; h.R = r; h.Tip = tip; h.On = on; h.Act = act; list.Add(h);
+            };
+            if (!shown) return list;
+
+            bool revPause = playing && (mode == "BPLAY" || mode == "REW");
+            bool playPause = playing && (mode == "PLAY" || mode == "FF");
+            bool seq = rec.HasSelected;
+            string noSeq = "Recording sequences are available for i-PRO NVRs only";
+            string skipText = SkipText[skipIdx];
+
+            add("sel", l.Sel, "Time selection mode", true, delegate { ToggleSel(); });
+            add("seldlg", l.SelDlg, "Set start/end time", true, delegate { SelDialog(); });
+            add("one", l.One, l.Speed.Width > 0 ? "Normal speed (1x)" : "Playback speed", true, delegate
+            {
+                if (l.Speed.Width > 0) ChooseSpeed(1);
+                else ShowSpeedMenu(l.One);
+            });
+            add("spdminus", l.SpeedMinus, "Slower", true, delegate { StepSpeed(-1); });
+            add("spdplus", l.SpeedPlus, "Faster", true, delegate { StepSpeed(1); });
+            add("prevf", l.Prev, "Previous image", playing, delegate { Send(PbCommand.PrevFrame); });
+            add("rev", l.Rev, revPause ? "Pause" : "Play backward", playing, delegate { Send(revPause ? PbCommand.Pause : PbCommand.Reverse); });
+            add("play", l.Play, playPause ? "Pause" : "Play forward", true, delegate
+            {
+                if (!playing) JumpTo(Center);           // belum memutar: mulai dari waktu pada penanda
+                else Send(playPause ? PbCommand.Pause : PbCommand.Play);
+            });
+            add("nextf", l.Next, "Next image", playing, delegate { Send(PbCommand.NextFrame); });
+            add("skipb", l.SkipB, "Back " + skipText + " (right-click to change)", playing, delegate { Send(PbCommand.SkipBack); });
+            add("seqb", l.SeqB, seq ? "Previous sequence" : noSeq, seq, delegate { StartSeek(false); });
+            add("seqf", l.SeqF, seq ? "Next sequence" : noSeq, seq, delegate { StartSeek(true); });
+            add("skipf", l.SkipF, "Forward " + skipText + " (right-click to change)", playing, delegate { Send(PbCommand.SkipForward); });
+            add("zout", l.SpanMinus, "Longer time span", true, delegate { SetSpan(spanIdx + 1); });
+            add("zin", l.SpanPlus, "Shorter time span", true, delegate { SetSpan(spanIdx - 1); });
+            add("legend", l.Legend, "Legend", true, delegate { legendMenu.Show(this, new Point(l.Legend.Right, l.Legend.Top), ToolStripDropDownDirection.AboveLeft); });
+            add("export", l.Export, "Export the selected time range", true, delegate { DoExport(); });
+            add("quick", l.Quick, "Export a few minutes around the playback time", playing, delegate { Action h = QuickExport; if (h != null) h(); });
+            add("time", TimeBox(l), "Go to date / time", true, delegate { GoTo(); });
+            return list;
+        }
+
+        Rectangle TimeBox(Lay l) { return new Rectangle(Middle(l) - Asm.S(96), Asm.S(11), Asm.S(228), Asm.S(26)); }
+
         Hit HitAt(Point p)
         {
-            foreach (Hit h in Hits()) if (h.R.Contains(p)) return h;
+            foreach (Hit h in Hits(Geometry())) if (h.R.Contains(p)) return h;
             return null;
         }
 
         // ---------- aksi ----------
+
+        void Send(PbCommand c) { Action<PbCommand> h = Command; if (h != null) h(c); }
+
+        void ChooseSpeed(double v)
+        {
+            speed = v;
+            Invalidate();
+            Action<double> h = SpeedChosen;
+            if (h != null) h(v);
+        }
+
+        static int SpeedIndex(double v)
+        {
+            int best = 2;
+            for (int i = 0; i < SpeedValues.Length; i++)
+                if (Math.Abs(SpeedValues[i] - v) < Math.Abs(SpeedValues[best] - v)) best = i;
+            return best;
+        }
+
+        void StepSpeed(int d)
+        {
+            if (mode == "FF" || mode == "REW") return;   // kecepatan FF/REW diatur NVR (STEP)
+            ChooseSpeed(SpeedValues[Math.Max(0, Math.Min(SpeedValues.Length - 1, SpeedIndex(speed) + d))]);
+        }
+
+        void ShowSpeedMenu(Rectangle r)
+        {
+            if (mode == "FF" || mode == "REW") return;
+            foreach (ToolStripMenuItem it in speedMenu.Items) it.Checked = (double)it.Tag == speed;
+            speedMenu.Show(this, new Point(r.Left, r.Top), ToolStripDropDownDirection.AboveRight);
+        }
 
         void SetSpan(int idx)
         {
@@ -259,15 +559,79 @@ namespace IproNvrTool
             Invalidate();
         }
 
-        void ZoomFromX(int x)
+        void SliderTo(string which, int x)
         {
-            Rectangle z = ZoomTrack;
-            double f = Math.Max(0, Math.Min(1, (double)(x - z.Left) / Math.Max(1, z.Width)));
-            SetSpan((int)Math.Round((1 - f) * (Spans.Length - 1)));   // kanan = diperbesar
+            Lay l = Geometry();
+            Rectangle rail = which == "speed" ? Rail(l.Speed, l.SpeedMinus) : Rail(l.Span, l.SpanMinus);
+            if (rail.Width <= 0) return;
+            double f = Math.Max(0, Math.Min(1, (double)(x - rail.Left) / rail.Width));
+            if (which == "speed")
+            {
+                if (mode == "FF" || mode == "REW") return;
+                double v = SpeedValues[(int)Math.Round(f * (SpeedValues.Length - 1))];
+                if (v != speed) ChooseSpeed(v);
+            }
+            else SetSpan((int)Math.Round(f * (Spans.Length - 1)));        // kanan = rentang lebih panjang
         }
+
+        // ---------- shuttle ----------
+
+        static int ShuttleLevelOf(float f)
+        {
+            float a = Math.Abs(f);
+            if (a < 0.08f) return 0;
+            int m = 1 + (int)((a - 0.08f) / 0.92f * PbCommands.ShuttleMax);
+            return Math.Sign(f) * Math.Min(PbCommands.ShuttleMax, m);
+        }
+
+        void ShuttleTo(int x)
+        {
+            Rectangle r = Geometry().Shuttle;
+            float half = Math.Max(1, r.Width / 2f - Asm.S(8));
+            shuttlePos = Math.Max(-1, Math.Min(1, (x - (r.Left + r.Width / 2f)) / half));
+            int level = ShuttleLevelOf(shuttlePos);
+            if (level != shuttlePending)
+            {
+                shuttlePending = level;
+                shuttleTimer.Stop();
+                shuttleTimer.Start();
+            }
+            Invalidate();
+        }
+
+        void ApplyShuttle()
+        {
+            if (shuttlePending == shuttleLevel) return;
+            shuttleLevel = shuttlePending;
+            shuttleUsed = true;
+            repeatTimer.Stop();
+            if (Math.Abs(shuttleLevel) == PbCommands.ShuttleMax) repeatTimer.Start();
+            Action<int> h = ShuttleChanged;
+            if (h != null) h(shuttleLevel);
+            Invalidate();
+        }
+
+        /// <summary>Shuttle dilepas: kembali ke tengah, jeda, dan kecepatan seperti sebelum shuttle dipakai.</summary>
+        void ReleaseShuttle()
+        {
+            shuttleTimer.Stop();
+            repeatTimer.Stop();
+            bool used = shuttleUsed, atRest = shuttleLevel == 0;
+            shuttleLevel = shuttlePending = 0;
+            shuttlePos = 0;
+            shuttleUsed = false;
+            Invalidate();
+            if (!used) return;
+            Action<int> h = ShuttleChanged;
+            if (h != null && !atRest) h(0);
+            ChooseSpeed(speedBeforeShuttle);
+        }
+
+        // ---------- loncat / urutan rekaman ----------
 
         void JumpTo(DateTime t)
         {
+            jumpedTo = null;
             t = NotFuture(t);
             Hold(t);
             pos = t;
@@ -276,39 +640,91 @@ namespace IproNvrTool
             if (h != null) h(t);
         }
 
-        void ShowSpeedMenu(Rectangle r)
+        void StartSeek(bool forward)
         {
-            if (mode == "FF" || mode == "REW") return;   // kecepatan FF/REW diatur NVR (STEP)
-            foreach (ToolStripMenuItem it in speedMenu.Items) it.Checked = (double)it.Tag == speed;
-            speedMenu.Show(this, new Point(r.Left, r.Bottom));
+            rec.CancelSeek();
+            seeking = true;
+            seekForward = forward;
+            // klik "sebelumnya" berturut-turut: mundur satu urutan lagi, walaupun gambar sudah berjalan beberapa detik
+            seekFrom = !forward && jumpedTo.HasValue && unchecked(Environment.TickCount - jumpedAt) < 5000 ? jumpedTo.Value : Center;
+            seekStarted = Environment.TickCount;
+            notice = "";
+            CheckSeek();
+            if (seeking) seekTimer.Start();
+            Invalidate();
+        }
+
+        void CheckSeek()
+        {
+            if (!seeking) { seekTimer.Stop(); return; }
+            DateTime t;
+            SeekState s = rec.FindSequence(seekFrom, seekForward, out t);
+            if (s == SeekState.Pending && unchecked(Environment.TickCount - seekStarted) < 60000) return;
+            seeking = false;
+            seekTimer.Stop();
+            rec.CancelSeek();
+            if (s == SeekState.Found) { JumpTo(t); jumpedTo = t; jumpedAt = Environment.TickCount; return; }
+            Notice(s == SeekState.None ? (seekForward ? "No later recording" : "No earlier recording") : "Search failed");
+        }
+
+        void Notice(string text)
+        {
+            notice = text;
+            noticeUntil = unchecked(Environment.TickCount + 4000);
+            Invalidate();
+        }
+
+        // ---------- rentang ----------
+
+        bool Range(out DateTime a, out DateTime b)
+        {
+            a = b = DateTime.MinValue;
+            if (!selA.HasValue || !selB.HasValue) return false;
+            a = selA.Value < selB.Value ? selA.Value : selB.Value;
+            b = selA.Value < selB.Value ? selB.Value : selA.Value;
+            return true;
+        }
+
+        void RaiseRange()
+        {
+            DateTime a, b;
+            Action<DateTime, DateTime> h = RangeChanged;
+            if (h != null && Range(out a, out b)) h(a, b);
+        }
+
+        void DefaultSel()
+        {
+            double q = Spans[spanIdx] * 0.15;
+            selA = Center.AddSeconds(-q);
+            selB = NotFuture(Center.AddSeconds(q));
         }
 
         void ToggleSel()
         {
             if (selA.HasValue) { ClearSel(); return; }
-            double q = Spans[spanIdx] * 0.15;
-            selA = Center.AddSeconds(-q);
-            selB = NotFuture(Center.AddSeconds(q));
+            DefaultSel();
             Invalidate();
+            RaiseRange();
         }
 
         void ClearSel() { selA = selB = null; Invalidate(); }
 
         void SetSel(bool start)
         {
-            DateTime t = menuTime;
-            if (start) { selA = t; if (!selB.HasValue || selB.Value <= t) selB = t.AddMinutes(5); }
+            DateTime t = NotFuture(menuTime);
+            if (start) { selA = t; if (!selB.HasValue || selB.Value <= t) selB = NotFuture(t.AddMinutes(5)); }
             else { selB = t; if (!selA.HasValue || selA.Value >= t) selA = t.AddMinutes(-5); }
             Invalidate();
+            RaiseRange();
         }
 
+        /// <summary>Tombol Export: bila belum ada rentang, buat dulu di sekitar waktu penanda; panel Export diisi dengan rentang itu.</summary>
         void DoExport()
         {
-            if (!selA.HasValue || !selB.HasValue) { MessageBox.Show("Select a range first: use the range button at the top left of the timeline, or right-click the timeline."); return; }
+            if (!selA.HasValue || !selB.HasValue) { DefaultSel(); Invalidate(); }
+            DateTime a, b;
             Action<DateTime, DateTime> h = ExportRange;
-            if (h == null) return;
-            DateTime a = selA.Value < selB.Value ? selA.Value : selB.Value, b = selA.Value < selB.Value ? selB.Value : selA.Value;
-            h(a, b);
+            if (h != null && Range(out a, out b)) h(a, b);
         }
 
         static DateTimePicker Picker(Form f, int top, DateTime value)
@@ -350,7 +766,7 @@ namespace IproNvrTool
 
         void SelDialog()
         {
-            using (Form f = Dialog("Select time range", Asm.S(150), "OK"))
+            using (Form f = Dialog("Set start/end time", Asm.S(150), "OK"))
             {
                 var la = new Label(); la.Text = "Start"; la.SetBounds(Asm.S(14), Asm.S(20), Asm.S(60), Asm.S(22)); f.Controls.Add(la);
                 var lb = new Label(); lb.Text = "End"; lb.SetBounds(Asm.S(14), Asm.S(58), Asm.S(60), Asm.S(22)); f.Controls.Add(lb);
@@ -361,183 +777,359 @@ namespace IproNvrTool
                 selA = a.Value; selB = b.Value;
             }
             Invalidate();
+            RaiseRange();
         }
 
         // ---------- gambar ----------
 
         static string SpeedText(double v) { return v.ToString("0.##", CultureInfo.InvariantCulture) + "x"; }
 
+        static void DrawLabel(Graphics g, string s, Font f, Rectangle r, Color c, TextFormatFlags align)
+        {
+            TextRenderer.DrawText(g, s, f, r, c, align | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(Asm.Bg);
+            g.Clear(Back);
+            if (!shown) return;
+            Lay l = Geometry();
+            PaintTimeline(g, l);
+            PaintControls(g, l);
+            PaintColumn(g, l);
             using (var p = new Pen(Asm.Border)) g.DrawLine(p, 0, 0, Width, 0);
-            if (playback) PaintTimeline(g);
-            foreach (Hit h in Hits()) PaintHit(g, h);
-            if (playback) PaintBottom(g);
         }
 
-        void PaintTimeline(Graphics g)
+        void PaintTimeline(Graphics g, Lay l)
         {
-            Rectangle ru = RulerRect, tr = TrackRect, box = TimeBox;
+            int tw = l.Tw, cx = Middle(l);
+            double spp = (double)Spans[spanIdx] / Math.Max(1, tw);
             DateTime c = Center;
-            using (var b = new SolidBrush(Asm.Panel)) g.FillRectangle(b, 0, ru.Top, Width, tr.Bottom - ru.Top);
-            using (var b = new SolidBrush(Asm.Bar)) g.FillRectangle(b, tr);
-            // periode yang ada rekamannya
-            DateTime from = TimeAt(0), to = TimeAt(Width);
-            List<RecordingTrack.Span> spans = rec.Query(from, to);
-            using (var b = new SolidBrush(RecColor))
-                foreach (RecordingTrack.Span sp in spans)
-                {
-                    int x1 = XOf(sp.From), x2 = XOf(sp.To);
-                    g.FillRectangle(b, x1, tr.Top + Asm.S(2), Math.Max(1, x2 - x1), tr.Height - Asm.S(4));
-                }
-            if (spans.Count == 0 && rec.Error.Length > 0)
-                TextRenderer.DrawText(g, "Recording list failed: " + rec.Error, Asm.F(8.5f, false), new Rectangle(Width / 2 + Asm.S(8), tr.Top, Width / 2 - Asm.S(12), tr.Height),
-                    Asm.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            DateTime from = c.AddSeconds(-cx * spp), to = c.AddSeconds((tw - cx) * spp);
+            g.SetClip(new Rectangle(0, 0, tw, l.Track2.Bottom + Asm.S(4)));
 
-            // waktu yang belum terjadi
-            int xNow = XOf(DateTime.Now);
-            if (xNow < Width) using (var b = new SolidBrush(Asm.Bg)) g.FillRectangle(b, Math.Max(0, xNow), tr.Top, Width - Math.Max(0, xNow), tr.Height);
+            using (var b = new SolidBrush(RulerBack)) g.FillRectangle(b, 0, 1, tw, l.Track1.Top - Asm.S(3));
 
             // tanda waktu
             long major = TickMajor[spanIdx] * TimeSpan.TicksPerSecond, minor = TickMinor[spanIdx] * TimeSpan.TicksPerSecond;
-            Font tf = Asm.F(9f, false);        // font dari Asm.F dipakai bersama (cache): jangan di-Dispose
+            Font tf = Asm.F(8.5f, false);        // font dari Asm.F dipakai bersama (cache): jangan di-Dispose
             using (var pen = new Pen(Asm.Muted))
-            using (var tb = new SolidBrush(Asm.Muted))
             {
                 for (long k = from.Ticks - from.Ticks % minor; k <= to.Ticks; k += minor)
                 {
                     var t = new DateTime(k);
-                    int x = XOf(t);
+                    int x = XOf(t, tw, spp);
                     bool big = k % major == 0;
-                    g.DrawLine(pen, x, tr.Top - (big ? Asm.S(8) : Asm.S(4)), x, tr.Top - 2);
+                    g.DrawLine(pen, x, 1, x, big ? Asm.S(9) : Asm.S(5));
                     if (!big) continue;
-                    string s = t.TimeOfDay.Ticks == 0 ? t.ToString("dd/MM") : t.ToString(TickMajor[spanIdx] < 60 ? "HH:mm:ss" : "HH:mm");
-                    SizeF sz = g.MeasureString(s, tf);
-                    g.DrawString(s, tf, tb, x - sz.Width / 2, box.Bottom);
+                    string fmt = t.TimeOfDay.Ticks == 0 ? "dd/MM"
+                        : TickMajor[spanIdx] < 60 ? (AppSettings.Current.Time24h ? "HH:mm:ss" : "h:mm:ss tt")
+                        : (AppSettings.Current.Time24h ? "HH:mm" : "h:mm tt");
+                    DrawLabel(g, t.ToString(fmt, CultureInfo.InvariantCulture), tf, new Rectangle(x - Asm.S(40), Asm.S(14), Asm.S(80), Asm.S(20)), Asm.Text, TextFormatFlags.HorizontalCenter);
                 }
             }
 
-            // rentang terpilih
-            if (selA.HasValue && selB.HasValue)
+            // jalur rekaman
+            List<RecordingTrack.Span> one, all;
+            rec.Query(from, to, out one, out all);
+            PaintTrack(g, l.Track1, one, tw, spp);
+            PaintTrack(g, l.Track2, all, tw, spp);
+
+            // waktu yang belum terjadi
+            int xNow = XOf(DateTime.Now, tw, spp);
+            if (xNow < tw) using (var b = new SolidBrush(Back)) g.FillRectangle(b, Math.Max(0, xNow), l.Track1.Top, tw - Math.Max(0, xNow), l.Track2.Bottom - l.Track1.Top);
+
+            string info = "";
+            if (camera.Length > 0 && !rec.HasSelected) info = "Recording periods are shown for i-PRO NVRs only";
+            else if (one.Count == 0 && rec.Error.Length > 0) info = "Recording list failed: " + rec.Error;
+            if (info.Length > 0)
+                DrawLabel(g, info, Asm.F(8f, false), new Rectangle(cx + Asm.S(8), l.Track1.Top, Math.Max(0, tw - cx - Asm.S(32)), l.Track1.Height), Asm.Muted, TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
+
+            PaintPill(g, l.Track1, camera.Length > 0 ? camera : "Selected camera", cx);
+            PaintPill(g, l.Track2, "All cameras in view", cx);
+
+            // rentang terpilih: tanda kurung putih
+            DateTime a, bb;
+            if (Range(out a, out bb))
             {
-                int xa = XOf(selA.Value < selB.Value ? selA.Value : selB.Value), xb = XOf(selA.Value < selB.Value ? selB.Value : selA.Value);
-                var r = new Rectangle(xa, tr.Top - Asm.S(3), Math.Max(1, xb - xa), tr.Height + Asm.S(5));
-                using (var b = new SolidBrush(Color.FromArgb(60, SelColor))) g.FillRectangle(b, r);
-                using (var p = new Pen(SelColor, 1)) g.DrawRectangle(p, r);
-                using (var b = new SolidBrush(SelColor))
+                int xa = XOf(a, tw, spp), xb = XOf(bb, tw, spp);
+                int top = l.Track1.Top - Asm.S(3), bottom = l.Track2.Bottom + Asm.S(2), arm = Asm.S(6), th = Math.Max(2, Asm.S(3));
+                using (var b = new SolidBrush(Color.FromArgb(70, Blue))) g.FillRectangle(b, xa, top, Math.Max(1, xb - xa), bottom - top);
+                using (var b = new SolidBrush(Color.White))
                 {
-                    g.FillRectangle(b, xa - Asm.S(3), r.Top, Asm.S(6), r.Height);
-                    g.FillRectangle(b, xb - Asm.S(3), r.Top, Asm.S(6), r.Height);
+                    g.FillRectangle(b, xa - th, top, th, bottom - top);
+                    g.FillRectangle(b, xa, top, arm, th); g.FillRectangle(b, xa, bottom - th, arm, th);
+                    g.FillRectangle(b, xb, top, th, bottom - top);
+                    g.FillRectangle(b, xb - arm, top, arm, th); g.FillRectangle(b, xb - arm, bottom - th, arm, th);
                 }
             }
 
-            if (camera.Length > 0)
-            {
-                Font cf = Asm.F(9f, false);
-                SizeF sz = g.MeasureString(camera, cf);
-                using (var b = new SolidBrush(Color.FromArgb(190, Asm.Bg))) g.FillRectangle(b, 0, tr.Top, sz.Width + Asm.S(12), tr.Height);
-                using (var tb = new SolidBrush(Asm.Label)) g.DrawString(camera, cf, tb, Asm.S(6), tr.Top + (tr.Height - sz.Height) / 2);
-            }
+            // penanda tetap di tengah, tanggal di kiri dan jam di kanan
+            bool moving = (pressing && panned) || scrollTime.HasValue;
+            Rectangle date = new Rectangle(cx - Asm.S(96), Asm.S(11), Asm.S(88), Asm.S(26));
+            Rectangle time = new Rectangle(cx + Asm.S(8), Asm.S(11), Asm.S(124), Asm.S(26));
+            using (var b = new SolidBrush(RulerBack)) g.FillRectangle(b, Rectangle.FromLTRB(date.Left, date.Top, time.Right, date.Bottom));
+            Color tc = hotId == "time" ? Color.White : Blue;
+            bool have = pos.HasValue || moving;
+            string df = AppSettings.Current.DateFormat ?? "yyyy/MM/dd";
+            DrawLabel(g, have ? c.ToString(df, CultureInfo.InvariantCulture) : "", Asm.F(9f, false), date, tc, TextFormatFlags.Right);
+            DrawLabel(g, have ? c.ToString(AppSettings.Current.Time24h ? "HH:mm:ss" : "h:mm:ss tt", CultureInfo.InvariantCulture) : "waiting...",
+                Asm.F(have ? 12.5f : 9f, true), time, tc, TextFormatFlags.Left);
+            using (var b = new SolidBrush(Blue)) g.FillRectangle(b, cx - Asm.S(2), Asm.S(6), Math.Max(2, Asm.S(4)), l.Track2.Bottom - Asm.S(4));
+            g.ResetClip();
 
-            // penanda tetap di tengah + kotak waktu
-            using (var p = new Pen(Color.White, 2)) g.DrawLine(p, Width / 2, box.Bottom, Width / 2, tr.Bottom + Asm.S(2));
-            bool moving = pressing && panned;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var gp = Asm.RoundRect(box, Asm.S(4)))
-            using (var b = new SolidBrush(moving ? Asm.Accent : (hotId == "time" ? Color.White : Color.FromArgb(235, 240, 237)))) g.FillPath(b, gp);
-            g.SmoothingMode = SmoothingMode.Default;
-            string txt = pos.HasValue || moving ? Asm.FormatTime(c) : "waiting for data...";
-            TextRenderer.DrawText(g, txt, Asm.F(10f, true), box, Asm.Bg,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            // tombol legenda
+            using (var b = new SolidBrush(hotId == "legend" ? Asm.BarHot : Asm.Bar)) g.FillRectangle(b, l.Legend);
+            DrawLabel(g, "?", Asm.F(9f, true), l.Legend, Asm.Text, TextFormatFlags.HorizontalCenter);
         }
 
-        void PaintBottom(Graphics g)
+        void PaintTrack(Graphics g, Rectangle tr, List<RecordingTrack.Span> spans, int tw, double spp)
         {
-            Rectangle z = ZoomTrack;
-            int mid = z.Top + Asm.S(12);
-            using (var p = new Pen(Asm.Muted, 2)) g.DrawLine(p, z.Left, mid, z.Right, mid);
-            int kx = z.Left + (int)((double)(Spans.Length - 1 - spanIdx) / (Spans.Length - 1) * z.Width);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var b = new SolidBrush(Color.White)) g.FillEllipse(b, kx - Asm.S(6), mid - Asm.S(6), Asm.S(12), Asm.S(12));
-            g.SmoothingMode = SmoothingMode.Default;
-            var spanRect = new Rectangle(z.Left - Asm.S(110), z.Top, Asm.S(82), Asm.S(24));
-            TextRenderer.DrawText(g, SpanText[spanIdx], Asm.F(9f, false), spanRect, Asm.Muted,
-                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            if (selA.HasValue && selB.HasValue)
-            {
-                DateTime a = selA.Value < selB.Value ? selA.Value : selB.Value, b = selA.Value < selB.Value ? selB.Value : selA.Value;
-                TimeSpan d = b - a;
-                string s = "Range " + a.ToString("HH:mm:ss") + " - " + b.ToString("HH:mm:ss") + "  (" + (int)d.TotalHours + ":" + d.Minutes.ToString("00") + ":" + d.Seconds.ToString("00") + ")";
-                TextRenderer.DrawText(g, s, Asm.F(9f, false), new Rectangle(Asm.S(8), z.Top, Math.Max(0, spanRect.Left - Asm.S(16)), Asm.S(24)), SelColor,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
-            }
+            using (var b = new SolidBrush(TrackBack)) g.FillRectangle(b, tr);
+            using (var b = new SolidBrush(RecColor))
+                foreach (RecordingTrack.Span sp in spans)
+                {
+                    int x1 = XOf(sp.From, tw, spp), x2 = XOf(sp.To, tw, spp);
+                    g.FillRectangle(b, x1, tr.Top + 1, Math.Max(1, x2 - x1), tr.Height - 2);
+                }
         }
 
-        void PaintHit(Graphics g, Hit h)
+        static void PaintPill(Graphics g, Rectangle tr, string text, int cx)
         {
-            if (h.Id == "time") return;   // digambar bersama garis waktu
+            Font f = Asm.F(8f, false);
+            int w = Math.Min(TextRenderer.MeasureText(g, text, f, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + Asm.S(14), cx / 2);
+            var r = new Rectangle(0, tr.Top, w, tr.Height);
+            using (var b = new SolidBrush(Color.FromArgb(225, 92, 96, 100))) g.FillRectangle(b, r);
+            DrawLabel(g, text, f, new Rectangle(r.X + Asm.S(6), r.Y, r.Width - Asm.S(8), r.Height), Color.White, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+        }
+
+        void PaintControls(Graphics g, Lay l)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            foreach (Hit h in Hits(l))
+            {
+                if (h.Id == "time" || h.Id == "legend" || h.Id == "export" || h.Id == "quick") continue;
+                if (h.Id == "spdminus" || h.Id == "spdplus" || h.Id == "zout" || h.Id == "zin") continue;    // bagian dari slider
+                Color fg = h.On ? Asm.Text : Color.FromArgb(90, 92, 94);
+                bool blue = h.Id == "one" || (h.Id == "sel" && selA.HasValue);
+                if (blue)
+                {
+                    var box = Rectangle.Inflate(h.R, -Asm.S(2), -Asm.S(3));
+                    bool lit = h.Id == "sel" || speed == 1;
+                    using (var b = new SolidBrush(lit ? Asm.Accent : Asm.Bar)) g.FillRectangle(b, box);
+                }
+                else if (h.On && (h.Id == hotId || h.Id == downId))
+                    using (var b = new SolidBrush(h.Id == downId ? Asm.TabBg : Asm.BarHot)) g.FillRectangle(b, Rectangle.Inflate(h.R, 0, -Asm.S(3)));
+                PaintGlyph(g, h, fg);
+            }
+            using (var p = new Pen(Asm.Border)) g.DrawLine(p, l.Div, l.SeqB.Top + Asm.S(6), l.Div, l.SeqB.Bottom - Asm.S(6));
+
+            // slider kecepatan, shuttle, slider rentang waktu
+            int labelY = l.Rev.Bottom, labelH = Height - labelY - 1;
+            bool ff = mode == "FF" || mode == "REW";
+            if (l.Speed.Width > 0)
+            {
+                PaintSlider(g, l.Speed, l.SpeedMinus, l.SpeedPlus, (double)SpeedIndex(speed) / (SpeedValues.Length - 1), "spdminus", "spdplus");
+                DrawLabel(g, ff ? mode + " step " + step : SpeedText(speed), Asm.F(8f, false), new Rectangle(l.Speed.Left, labelY, l.Speed.Width, labelH), Asm.Muted, TextFormatFlags.HorizontalCenter);
+            }
+            PaintShuttle(g, l.Shuttle);
+            string sh = "";
+            if (shuttleLevel != 0)
+            {
+                int m = Math.Abs(shuttleLevel);
+                sh = (shuttleLevel > 0 ? "Forward " : "Backward ")
+                    + (m == PbCommands.ShuttleMax ? (ff ? "fast, step " + step : "fast") : SpeedText(PbCommands.ShuttleSpeeds[m - 1]));
+            }
+            else if (ff && l.Speed.Width == 0) sh = mode + " step " + step;
+            if (sh.Length > 0) DrawLabel(g, sh, Asm.F(8f, false), new Rectangle(l.Shuttle.Left - Asm.S(30), labelY, l.Shuttle.Width + Asm.S(60), labelH), Blue, TextFormatFlags.HorizontalCenter);
+
+            if (l.Span.Width > 0)
+            {
+                PaintSlider(g, l.Span, l.SpanMinus, l.SpanPlus, (double)spanIdx / (Spans.Length - 1), "zout", "zin");
+                DrawLabel(g, SpanText[spanIdx], Asm.F(8f, false), new Rectangle(l.Span.Left - Asm.S(20), labelY, l.Span.Width + Asm.S(28), labelH), Asm.Muted, TextFormatFlags.HorizontalCenter);
+            }
+
+            DateTime a, bb;
+            if (Range(out a, out bb))
+            {
+                TimeSpan d = bb - a;
+                string s = a.ToString("HH:mm:ss") + " - " + bb.ToString("HH:mm:ss") + "  (" + (int)d.TotalHours + ":" + d.Minutes.ToString("00") + ":" + d.Seconds.ToString("00") + ")";
+                int right = (l.Speed.Width > 0 ? l.Speed.Left : l.Shuttle.Left - Asm.S(30)) - Asm.S(4);
+                DrawLabel(g, s, Asm.F(8f, false), new Rectangle(Asm.S(8), labelY, Math.Max(0, right - Asm.S(8)), labelH), Color.White, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            }
+            g.SmoothingMode = SmoothingMode.Default;
+        }
+
+        static void Triangle(Graphics g, Brush b, float x, float cy, float w, float h, bool left)
+        {
+            PointF[] p = left
+                ? new[] { new PointF(x + w, cy - h / 2), new PointF(x + w, cy + h / 2), new PointF(x, cy) }
+                : new[] { new PointF(x, cy - h / 2), new PointF(x, cy + h / 2), new PointF(x + w, cy) };
+            g.FillPolygon(b, p);
+        }
+
+        void PaintGlyph(Graphics g, Hit h, Color fg)
+        {
             Rectangle r = h.R;
-            bool on = (h.Id == "rev" && mode == "BPLAY") || (h.Id == "pause" && mode == "PAUSE") || (h.Id == "play" && mode == "PLAY")
-                || (h.Id == "rew" && mode == "REW") || (h.Id == "ff" && mode == "FF") || (h.Id == "sel" && selA.HasValue);
-            Color bg = on ? Asm.TabLine : (h.Id == downId ? Asm.TabBg : (h.Id == hotId ? Asm.BarHot : Asm.Panel2));
-            using (var b = new SolidBrush(bg)) g.FillRectangle(b, r);
-            using (var p = new Pen(on ? Asm.Accent : Asm.BtnBorder)) g.DrawRectangle(p, r.X, r.Y, r.Width - 1, r.Height - 1);
-            Color fg = on ? Color.White : Asm.Text;
-            int pad = Asm.S(6);
-            pad = Math.Min(pad, r.Width / 5);
-            var icon = new Rectangle(r.X + pad, r.Y + pad, r.Width - 2 * pad, r.Height - 2 * pad);
-            switch (h.Id)
+            float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+            float u = Asm.S(100) / 100f;       // satu satuan tata letak dalam piksel
+            using (var b = new SolidBrush(fg))
+            using (var p = new Pen(fg, Math.Max(1f, 1.6f * u)))
             {
-                case "skipb": AsmIcons.Draw(g, AsmIcon.PrevChap, icon, fg); break;
-                case "rew": AsmIcons.Draw(g, AsmIcon.FastRew, icon, fg); break;
-                case "prevf": AsmIcons.Draw(g, AsmIcon.StepBack, icon, fg); break;
-                case "rev": AsmIcons.Draw(g, AsmIcon.Reverse, icon, fg); break;
-                case "pause": AsmIcons.Draw(g, AsmIcon.Pause, icon, fg); break;
-                case "play": AsmIcons.Draw(g, AsmIcon.Play, icon, fg); break;
-                case "nextf": AsmIcons.Draw(g, AsmIcon.StepFwd, icon, fg); break;
-                case "ff": AsmIcons.Draw(g, AsmIcon.FastFwd, icon, fg); break;
-                case "skipf": AsmIcons.Draw(g, AsmIcon.NextChap, icon, fg); break;
-                case "speed": DrawLabel(g, mode == "FF" || mode == "REW" ? "STEP " + step : SpeedText(speed) + "  ▾", r, fg); break;
-                case "sel": DrawLabel(g, "[■]", r, fg); break;
-                case "seldlg": DrawLabel(g, "[…]", r, fg); break;
-                case "dl": DrawLabel(g, "Export", r, fg); break;
-                case "clear": AsmIcons.Draw(g, AsmIcon.Close, icon, fg); break;
-                case "zout": AsmIcons.Draw(g, AsmIcon.Minus, new Rectangle(r.X + 2, r.Y + 3, r.Width - 4, r.Height - 6), fg); break;
-                case "zin": AsmIcons.Draw(g, AsmIcon.Plus, new Rectangle(r.X + 2, r.Y + 3, r.Width - 4, r.Height - 6), fg); break;
+                switch (h.Id)
+                {
+                    case "sel":
+                        DrawLabel(g, "[■]", Asm.F(9.5f, true), r, Color.White, TextFormatFlags.HorizontalCenter);
+                        break;
+                    case "seldlg":
+                        g.DrawEllipse(p, cx - 7 * u, cy - 7 * u, 14 * u, 14 * u);
+                        g.DrawLine(p, cx, cy, cx, cy - 4.5f * u); g.DrawLine(p, cx, cy, cx + 3.5f * u, cy);
+                        break;
+                    case "one":
+                        DrawLabel(g, "1x", Asm.F(8.5f, true), r, Color.White, TextFormatFlags.HorizontalCenter);
+                        break;
+                    case "prevf":
+                        Triangle(g, b, cx - 7 * u, cy, 8 * u, 10 * u, true);
+                        g.FillRectangle(b, cx + 3 * u, cy - 5 * u, 2.5f * u, 10 * u);
+                        break;
+                    case "nextf":
+                        g.FillRectangle(b, cx - 5.5f * u, cy - 5 * u, 2.5f * u, 10 * u);
+                        Triangle(g, b, cx - 1 * u, cy, 8 * u, 10 * u, false);
+                        break;
+                    case "rev":
+                        if (playing && (mode == "BPLAY" || mode == "REW")) PauseGlyph(g, b, cx, cy, u);
+                        else Triangle(g, b, cx - 7 * u, cy, 12 * u, 14 * u, true);
+                        break;
+                    case "play":
+                        if (playing && (mode == "PLAY" || mode == "FF")) PauseGlyph(g, b, cx, cy, u);
+                        else Triangle(g, b, cx - 5 * u, cy, 12 * u, 14 * u, false);
+                        break;
+                    case "skipb":
+                        Triangle(g, b, cx - 8 * u, cy, 8 * u, 10 * u, true); Triangle(g, b, cx, cy, 8 * u, 10 * u, true);
+                        break;
+                    case "skipf":
+                        Triangle(g, b, cx - 8 * u, cy, 8 * u, 10 * u, false); Triangle(g, b, cx, cy, 8 * u, 10 * u, false);
+                        break;
+                    case "seqb":
+                        g.FillRectangle(b, cx - 6 * u, cy - 5 * u, 2.5f * u, 10 * u);
+                        Triangle(g, b, cx - 3 * u, cy, 8.5f * u, 10 * u, true);
+                        break;
+                    case "seqf":
+                        Triangle(g, b, cx - 5.5f * u, cy, 8.5f * u, 10 * u, false);
+                        g.FillRectangle(b, cx + 3.5f * u, cy - 5 * u, 2.5f * u, 10 * u);
+                        break;
+                }
             }
         }
 
-        static void DrawLabel(Graphics g, string s, Rectangle r, Color c)
+        static void PauseGlyph(Graphics g, Brush b, float cx, float cy, float u)
         {
-            TextRenderer.DrawText(g, s, Asm.F(9.5f, true), r, c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            g.FillRectangle(b, cx - 5 * u, cy - 6 * u, 3.5f * u, 12 * u);
+            g.FillRectangle(b, cx + 1.5f * u, cy - 6 * u, 3.5f * u, 12 * u);
+        }
+
+        static void Pill(Graphics g, Rectangle r)
+        {
+            using (GraphicsPath gp = Asm.RoundRect(r, r.Height / 2))
+            using (var b = new LinearGradientBrush(new Rectangle(r.X, r.Y - 1, r.Width, r.Height + 2), Color.FromArgb(18, 20, 22), Color.FromArgb(52, 56, 60), 90f))
+            using (var p = new Pen(Color.FromArgb(62, 66, 70)))
+            {
+                g.FillPath(b, gp);
+                g.DrawPath(p, gp);
+            }
+        }
+
+        void PaintSlider(Graphics g, Rectangle r, Rectangle minus, Rectangle plus, double f, string idMinus, string idPlus)
+        {
+            if (r.Width <= 0) return;
+            var pill = new Rectangle(r.X, r.Y + (r.Height - Asm.S(20)) / 2, r.Width, Asm.S(20));
+            Pill(g, pill);
+            Font font = Asm.F(10f, true);
+            DrawLabel(g, "-", font, minus, hotId == idMinus ? Blue : Asm.Text, TextFormatFlags.HorizontalCenter);
+            DrawLabel(g, "+", font, plus, hotId == idPlus ? Blue : Asm.Text, TextFormatFlags.HorizontalCenter);
+            Rectangle rail = Rail(r, minus);
+            if (rail.Width <= 0) return;
+            int mid = r.Y + r.Height / 2;
+            using (var p = new Pen(Color.FromArgb(60, 110, 145), 2)) g.DrawLine(p, rail.Left, mid, rail.Right, mid);
+            int k = Asm.S(16);
+            var knob = new Rectangle(rail.Left + (int)(f * rail.Width) - k / 2, mid - k / 2, k, k);
+            using (var b = new LinearGradientBrush(Rectangle.Inflate(knob, 1, 1), Color.FromArgb(232, 234, 236), Color.FromArgb(110, 116, 122), 90f)) g.FillEllipse(b, knob);
+        }
+
+        void PaintShuttle(Graphics g, Rectangle r)
+        {
+            var pill = new Rectangle(r.X + Asm.S(2), r.Y + (r.Height - Asm.S(18)) / 2, r.Width - Asm.S(4), Asm.S(18));
+            Pill(g, pill);
+            int mid = r.Y + r.Height / 2;
+            using (var p = new Pen(Color.FromArgb(60, 110, 145), 2)) g.DrawLine(p, pill.Left + Asm.S(12), mid, pill.Right - Asm.S(12), mid);
+            int cx = r.X + r.Width / 2 + (int)(shuttlePos * Math.Max(1, r.Width / 2f - Asm.S(8)));
+            var handle = new Rectangle(cx - Asm.S(3), r.Y + Asm.S(3), Asm.S(7), r.Height - Asm.S(6));
+            using (var b = new LinearGradientBrush(Rectangle.Inflate(handle, 1, 1), playing ? Color.FromArgb(232, 234, 236) : Color.FromArgb(110, 112, 114),
+                Color.FromArgb(90, 96, 102), 90f))
+                g.FillRectangle(b, handle);
+        }
+
+        void PaintColumn(Graphics g, Lay l)
+        {
+            using (var b = new SolidBrush(Asm.Panel)) g.FillRectangle(b, l.Tw, 0, Width - l.Tw, Height);
+            using (var p = new Pen(Asm.Border)) g.DrawLine(p, l.Tw, 0, l.Tw, Height);
+            foreach (Hit h in Hits(l))
+            {
+                if (h.Id != "export" && h.Id != "quick") continue;
+                Color top = h.Id == downId ? Asm.TabBottom : h.Id == hotId && h.On ? Color.FromArgb(104, 110, 116) : Color.FromArgb(82, 86, 90);
+                Color bottom = h.Id == downId ? Asm.TabBg : Color.FromArgb(42, 46, 49);
+                using (var b = new LinearGradientBrush(Rectangle.Inflate(h.R, 0, 1), top, bottom, 90f)) g.FillRectangle(b, h.R);
+                using (var p = new Pen(Color.FromArgb(104, 108, 112))) g.DrawRectangle(p, h.R.X, h.R.Y, h.R.Width - 1, h.R.Height - 1);
+                DrawLabel(g, h.Id == "export" ? "Export" : "Quick export", Asm.F(9f, false), h.R, h.On ? Color.White : Color.FromArgb(125, 128, 130), TextFormatFlags.HorizontalCenter);
+            }
+            string s = seeking ? "Searching..." : notice.Length > 0 && unchecked(Environment.TickCount - noticeUntil) < 0 ? notice : "";
+            if (s.Length > 0)
+                DrawLabel(g, s, Asm.F(8f, false), new Rectangle(l.Tw + Asm.S(4), Asm.S(86), Width - l.Tw - Asm.S(8), Asm.S(22)), Blue, TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
         }
 
         // ---------- mouse ----------
 
-        bool InTimeArea(Point p) { return playback && p.Y >= RulerRect.Top && p.Y <= TrackRect.Bottom + Asm.S(3); }
+        bool InTimeArea(Lay l, Point p) { return shown && p.X < l.Tw && p.Y >= 0 && p.Y <= l.Track2.Bottom + Asm.S(3); }
 
-        int HandleAt(Point p)
+        int HandleAt(Lay l, Point p)
         {
-            if (!InTimeArea(p) || !selA.HasValue || !selB.HasValue) return 0;
-            if (Math.Abs(p.X - XOf(selA.Value)) <= Asm.S(6)) return 1;
-            if (Math.Abs(p.X - XOf(selB.Value)) <= Asm.S(6)) return 2;
-            return 0;
+            DateTime a, b;
+            if (!InTimeArea(l, p) || p.Y < l.Track1.Top - Asm.S(6) || !Range(out a, out b)) return 0;
+            double spp = (double)Spans[spanIdx] / Math.Max(1, l.Tw);
+            int xa = XOf(selA.Value, l.Tw, spp), xb = XOf(selB.Value, l.Tw, spp);
+            int da = Math.Abs(p.X - xa), db = Math.Abs(p.X - xb);
+            if (Math.Min(da, db) > Asm.S(8)) return 0;
+            return da <= db ? 1 : 2;
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
+            if (!shown) return;
+            Focus();                                   // agar roda mouse sampai ke garis waktu
+            Lay l = Geometry();
             menuTime = TimeAt(e.X);
             if (e.Button != MouseButtons.Left) return;
-            dragHandle = HandleAt(e.Location);
+            dragHandle = HandleAt(l, e.Location);
             if (dragHandle != 0) { Capture = true; return; }
             Hit h = HitAt(e.Location);
-            if (h != null) { downId = h.Id; Invalidate(); return; }
-            if (playback && ZoomTrack.Contains(e.Location)) { zoomDrag = true; Capture = true; ZoomFromX(e.X); return; }
-            if (InTimeArea(e.Location))
+            // kotak tanggal/jam: klik = "Go to", tetapi tetap bisa dipakai untuk menyeret garis waktu
+            pressOnTime = h != null && h.Id == "time";
+            if (h != null && !pressOnTime) { if (h.On) { downId = h.Id; Invalidate(); } return; }
+            if (l.Speed.Contains(e.Location)) { sliderDrag = "speed"; Capture = true; SliderTo(sliderDrag, e.X); return; }
+            if (l.Span.Contains(e.Location)) { sliderDrag = "span"; Capture = true; SliderTo(sliderDrag, e.X); return; }
+            if (l.Shuttle.Contains(e.Location))
             {
+                if (!playing) return;
+                sliderDrag = "shuttle"; Capture = true;
+                speedBeforeShuttle = speed;
+                ShuttleTo(e.X);
+                return;
+            }
+            if (InTimeArea(l, e.Location))
+            {
+                if (e.Clicks >= 2 && !pressOnTime) { JumpTo(TimeAt(e.X)); return; }
                 pressPos = Center;
                 dragTime = pressPos;
                 pressX = e.X;
@@ -550,6 +1142,7 @@ namespace IproNvrTool
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (!shown) return;
             if (dragHandle != 0)
             {
                 DateTime t = NotFuture(TimeAt(e.X));
@@ -557,22 +1150,28 @@ namespace IproNvrTool
                 Invalidate();
                 return;
             }
-            if (zoomDrag) { ZoomFromX(e.X); return; }
+            if (sliderDrag == "shuttle") { ShuttleTo(e.X); return; }
+            if (sliderDrag.Length > 0) { SliderTo(sliderDrag, e.X); return; }
             if (pressing)
             {
                 if (Math.Abs(e.X - pressX) >= Asm.S(4)) panned = true;
                 if (panned) { dragTime = NotFuture(pressPos.AddSeconds((pressX - e.X) * SecondsPerPixel)); Invalidate(); }
                 return;
             }
+            Lay l = Geometry();
             Hit h = HitAt(e.Location);
-            Cursor = HandleAt(e.Location) != 0 ? Cursors.SizeWE : (h != null || InTimeArea(e.Location) || (playback && ZoomTrack.Contains(e.Location)) ? Cursors.Hand : Cursors.Default);
+            Cursor = HandleAt(l, e.Location) != 0 ? Cursors.SizeWE
+                : h != null ? (h.On ? Cursors.Hand : Cursors.Default)
+                : l.Speed.Contains(e.Location) || l.Span.Contains(e.Location) || (playing && l.Shuttle.Contains(e.Location)) ? Cursors.Hand
+                : InTimeArea(l, e.Location) ? Cursors.SizeWE : Cursors.Default;
+            string tip = h != null ? h.Tip
+                : l.Shuttle.Contains(e.Location) ? "Shuttle: drag right to play forward, left to play backward (hold at the end for faster); release to pause"
+                : l.Speed.Contains(e.Location) ? "Playback speed"
+                : l.Span.Contains(e.Location) ? "Time span of the timeline"
+                : InTimeArea(l, e.Location) ? "Drag to move in time, double-click to go there, Ctrl + wheel to zoom" : "";
             string id = h != null ? h.Id : "";
-            if (id != hotId)
-            {
-                hotId = id;
-                tips.SetToolTip(this, h != null ? h.Tip : "");
-                Invalidate();
-            }
+            if (id != hotId) { hotId = id; Invalidate(); }
+            if (tips.GetToolTip(this) != tip) tips.SetToolTip(this, tip);
         }
 
         protected override void OnMouseLeave(EventArgs e)
@@ -584,38 +1183,75 @@ namespace IproNvrTool
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (e.Button == MouseButtons.Right) { if (playback) { menuTime = TimeAt(e.X); menu.Show(this, e.Location); } return; }
+            if (!shown) return;
+            if (e.Button == MouseButtons.Right)
+            {
+                Hit r = HitAt(e.Location);
+                menuTime = TimeAt(e.X);
+                if (r != null && (r.Id == "skipb" || r.Id == "skipf")) skipMenu.Show(this, e.Location, ToolStripDropDownDirection.AboveRight);
+                else menu.Show(this, e.Location);
+                return;
+            }
             if (e.Button != MouseButtons.Left) return;
-            if (dragHandle != 0) { dragHandle = 0; Capture = false; Invalidate(); return; }
-            if (zoomDrag) { zoomDrag = false; Capture = false; return; }
+            if (dragHandle != 0) { dragHandle = 0; Capture = false; Invalidate(); RaiseRange(); return; }
+            if (sliderDrag.Length > 0)
+            {
+                bool shuttle = sliderDrag == "shuttle";
+                sliderDrag = "";
+                Capture = false;
+                if (shuttle) ReleaseShuttle();
+                return;
+            }
             if (downId.Length > 0)
             {
                 string id = downId;
                 downId = "";
                 Invalidate();
                 Hit h = HitAt(e.Location);
-                if (h != null && h.Id == id) h.Act();
+                if (h != null && h.Id == id && h.On) h.Act();
                 return;
             }
             if (pressing)
             {
-                DateTime to = panned ? dragTime : TimeAt(e.X);
+                bool moved = panned;
+                DateTime to = dragTime;
                 pressing = false;
                 panned = false;
                 Capture = false;
-                JumpTo(to);
+                if (moved) JumpTo(to);
+                else if (pressOnTime) GoTo();
             }
+        }
+
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            // dialog atau jendela lain mengambil mouse saat shuttle ditahan: jangan biarkan putar cepat terus
+            if (!Capture && sliderDrag == "shuttle" && Control.MouseButtons == MouseButtons.None) { sliderDrag = ""; ReleaseShuttle(); }
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
-            if (playback) SetSpan(spanIdx + (e.Delta > 0 ? -1 : 1));
+            if (!shown || pressing || dragHandle != 0 || e.Delta == 0) return;
+            if ((ModifierKeys & Keys.Control) != 0) { SetSpan(spanIdx + (e.Delta > 0 ? -1 : 1)); return; }
+            // geser waktu: ke atas = maju; perintah ke NVR dikirim setelah roda berhenti
+            double d = Spans[spanIdx] / 20.0 * (e.Delta > 0 ? 1 : -1);
+            scrollTime = NotFuture(Center.AddSeconds(d));
+            scrollTimer.Stop();
+            scrollTimer.Start();
+            Invalidate();
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { rec.Dispose(); menu.Dispose(); speedMenu.Dispose(); tips.Dispose(); }
+            if (disposing)
+            {
+                scrollTimer.Dispose(); shuttleTimer.Dispose(); repeatTimer.Dispose(); seekTimer.Dispose();
+                rec.Dispose();
+                foreach (ToolStripItem it in legendMenu.Items) if (it.Image != null) it.Image.Dispose();
+                menu.Dispose(); speedMenu.Dispose(); skipMenu.Dispose(); legendMenu.Dispose(); tips.Dispose();
+            }
             base.Dispose(disposing);
         }
     }

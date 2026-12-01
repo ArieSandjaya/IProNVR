@@ -113,8 +113,20 @@ namespace IproNvrTool
         }
     }
 
-    /// <summary>Periode rekaman satu kamera untuk garis waktu (hanya NVR i-PRO). Daftar diambil per jam di latar belakang,
-    /// hanya untuk rentang yang sedang terlihat, satu permintaan pada satu waktu, lalu disimpan di memori.</summary>
+    /// <summary>Satu kamera yang periode rekamannya ditampilkan di garis waktu.</summary>
+    public class RecCamera
+    {
+        public NvrRecord Nvr;
+        public int Channel;
+        public RecCamera(NvrRecord nvr, int channel) { Nvr = nvr; Channel = channel; }
+    }
+
+    /// <summary>Hasil pencarian urutan rekaman sebelumnya / berikutnya.</summary>
+    public enum SeekState { Found, Pending, None, Failed }
+
+    /// <summary>Periode rekaman untuk garis waktu (hanya NVR i-PRO): kamera terpilih dan gabungan semua kamera di view.
+    /// Daftar diambil per jam di latar belakang, hanya untuk rentang yang sedang terlihat (kamera terpilih lebih dulu),
+    /// satu permintaan pada satu waktu, lalu disimpan di memori.</summary>
     public sealed class RecordingTrack : IDisposable
     {
         public struct Span
@@ -131,17 +143,29 @@ namespace IproNvrTool
             public string Error = "";
         }
 
+        class Target
+        {
+            public NvrRecord Nvr;
+            public int Channel;
+            public string Key;
+        }
+
+        /// <summary>Batas kamera pada jalur "semua kamera" agar NVR tidak dibanjiri permintaan.</summary>
+        public const int MaxCameras = 16;
+        const int MaxSeekHours = 48;
         const int IdleMs = 30000;
         static readonly object gate = new object();
         static readonly Dictionary<string, Cache> caches = new Dictionary<string, Cache>();
-        static readonly Dictionary<string, DateTime> pausedUntil = new Dictionary<string, DateTime>();   // per NVR, setelah gagal
+        static readonly Dictionary<string, DateTime> pausedUntil = new Dictionary<string, DateTime>();   // per NVR atau per kamera, setelah gagal
 
         readonly Action changed;
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         readonly List<long> wanted = new List<long>();     // jam (UTC) yang terlihat, terdekat ke tengah lebih dulu
-        NvrRecord nvr;
-        int channel;
-        string key = "";
+        readonly List<Target> targets = new List<Target>();
+        Target selected;                                    // juga ada di targets (urutan pertama)
+        long seekHour = -1;                                 // jam yang ditunggu pencarian urutan rekaman
+        DateTime seekSince;                                 // awal pencarian yang sedang berjalan (MinValue = tidak ada)
+        string signature = "";
         Thread worker;
         HttpWebRequest current;
         volatile bool closed;
@@ -151,21 +175,48 @@ namespace IproNvrTool
 
         static string NvrKey(NvrRecord n) { return n.Id + "|" + n.Host + ":" + n.Port + "|" + n.Username; }
 
-        /// <summary>Kamera yang ditampilkan; null atau merek lain = tidak ada. Return true bila berganti.</summary>
-        public bool SetCamera(NvrRecord record, int ch)
+        static Target Make(RecCamera c)
         {
-            if (record != null && (ch < 1 || NvrDrivers.For(record).BrandId != "ipro")) record = null;
-            string k = record == null ? "" : NvrKey(record) + "|" + ch;
+            if (c == null || c.Nvr == null || c.Channel < 1 || NvrDrivers.For(c.Nvr).BrandId != "ipro") return null;
+            var t = new Target();
+            t.Nvr = c.Nvr; t.Channel = c.Channel; t.Key = NvrKey(c.Nvr) + "|" + c.Channel;
+            return t;
+        }
+
+        /// <summary>Kamera terpilih (boleh null) dan semua kamera di view. Merek lain diabaikan. Return true bila berganti.</summary>
+        public bool SetCameras(RecCamera sel, IList<RecCamera> all)
+        {
+            Target s = Make(sel);
+            var list = new List<Target>();
+            var seen = new Dictionary<string, bool>();
+            if (s != null) { list.Add(s); seen[s.Key] = true; }
+            if (all != null)
+                foreach (RecCamera c in all)
+                {
+                    Target t = Make(c);
+                    if (t == null || seen.ContainsKey(t.Key) || list.Count >= MaxCameras) continue;
+                    seen[t.Key] = true;
+                    list.Add(t);
+                }
+            var sig = new StringBuilder(s == null ? "-" : s.Key);
+            foreach (Target t in list) sig.Append(';').Append(t.Key);
             lock (gate)
             {
-                if (k == key) return false;
-                key = k; nvr = record; channel = ch;
+                if (sig.ToString() == signature) return false;
+                bool sameSelected = selected != null && s != null && selected.Key == s.Key;
+                signature = sig.ToString();
+                targets.Clear(); targets.AddRange(list);
+                selected = s;
                 wanted.Clear();
+                if (!sameSelected) { seekHour = -1; seekSince = DateTime.MinValue; }
                 return true;
             }
         }
 
-        /// <summary>Pesan kegagalan terakhir untuk kamera ini (kosong = tidak ada).</summary>
+        /// <summary>Kamera terpilih punya daftar rekaman (i-PRO).</summary>
+        public bool HasSelected { get { lock (gate) return selected != null; } }
+
+        /// <summary>Pesan kegagalan terakhir untuk kamera terpilih (kosong = tidak ada).</summary>
         public string Error
         {
             get
@@ -173,109 +224,224 @@ namespace IproNvrTool
                 lock (gate)
                 {
                     Cache c;
-                    return key.Length > 0 && caches.TryGetValue(key, out c) ? c.Error : "";
+                    return selected != null && caches.TryGetValue(selected.Key, out c) ? c.Error : "";
                 }
             }
         }
 
-        /// <summary>Periode rekaman yang sudah diketahui dalam rentang (waktu lokal); yang belum ada diambil di latar.</summary>
-        public List<Span> Query(DateTime fromLocal, DateTime toLocal)
+        static Cache CacheOf(string key)
+        {
+            Cache c;
+            if (!caches.TryGetValue(key, out c)) caches[key] = c = new Cache();
+            return c;
+        }
+
+        static long HourOf(DateTime utc) { return utc.Ticks / TimeSpan.TicksPerHour; }
+        static DateTime HourStart(long h) { return new DateTime(h * TimeSpan.TicksPerHour, DateTimeKind.Utc); }
+
+        /// <summary>Bagian rekaman (UTC) yang menyentuh rentang a..b, ditambahkan ke daftar.</summary>
+        static void Collect(Cache c, DateTime a, DateTime b, DateTime now, List<Span> into)
+        {
+            foreach (RecSegment s in c.Segments.Values)
+            {
+                DateTime end = s.EndUtc > now ? now : s.EndUtc;
+                if (end > a && s.StartUtc < b && end > s.StartUtc) into.Add(new Span { From = s.StartUtc, To = end });
+            }
+        }
+
+        /// <summary>Urutkan dan gabungkan yang bersambung (jeda maks. 2 detik).</summary>
+        static List<Span> Merge(List<Span> l)
         {
             var result = new List<Span>();
+            l.Sort(delegate(Span x, Span y) { return x.From.CompareTo(y.From); });
+            foreach (Span s in l)
+            {
+                if (result.Count > 0 && s.From <= result[result.Count - 1].To.AddSeconds(2))
+                {
+                    Span last = result[result.Count - 1];
+                    if (s.To > last.To) { last.To = s.To; result[result.Count - 1] = last; }
+                    continue;
+                }
+                result.Add(s);
+            }
+            return result;
+        }
+
+        static List<Span> ToLocal(List<Span> l)
+        {
+            for (int i = 0; i < l.Count; i++) l[i] = new Span { From = l[i].From.ToLocalTime(), To = l[i].To.ToLocalTime() };
+            return l;
+        }
+
+        /// <summary>Periode rekaman yang sudah diketahui dalam rentang (waktu lokal): kamera terpilih dan semua kamera.
+        /// Yang belum ada diambil di latar.</summary>
+        public void Query(DateTime fromLocal, DateTime toLocal, out List<Span> one, out List<Span> all)
+        {
+            one = new List<Span>();
+            all = new List<Span>();
             DateTime now = DateTime.UtcNow;
             DateTime a = fromLocal.ToUniversalTime(), b = toLocal.ToUniversalTime();
             if (b > now) b = now;
             lock (gate)
             {
-                if (closed || nvr == null || b <= a) return result;
-                Cache c;
-                if (!caches.TryGetValue(key, out c)) caches[key] = c = new Cache();
+                if (closed || targets.Count == 0 || b <= a) return;
 
                 wanted.Clear();
-                long first = a.Ticks / TimeSpan.TicksPerHour, last = (b.Ticks - 1) / TimeSpan.TicksPerHour;
+                long first = HourOf(a), last = (b.Ticks - 1) / TimeSpan.TicksPerHour;
                 long mid = (a.Ticks / 2 + b.Ticks / 2) / TimeSpan.TicksPerHour;
                 for (long h = first; h <= last && wanted.Count < 49; h++) wanted.Add(h);
                 wanted.Sort(delegate(long x, long y) { return Math.Abs(x - mid).CompareTo(Math.Abs(y - mid)); });
-                if (Next(c, now) >= 0)
-                {
-                    if (worker == null)
-                    {
-                        worker = new Thread(Work);
-                        worker.IsBackground = true;
-                        worker.Start();
-                    }
-                    wake.Set();
-                }
+                Start(now);
 
-                var l = new List<RecSegment>();
-                foreach (RecSegment s in c.Segments.Values)
-                    if (s.EndUtc > a && s.StartUtc < b && s.EndUtc > s.StartUtc) l.Add(s);
-                l.Sort(delegate(RecSegment x, RecSegment y) { return x.StartUtc.CompareTo(y.StartUtc); });
-                DateTime from = DateTime.MinValue, to = DateTime.MinValue;
-                foreach (RecSegment s in l)
+                var union = new List<Span>();
+                foreach (Target t in targets)
                 {
-                    DateTime end = s.EndUtc > now ? now : s.EndUtc;
-                    if (s.StartUtc <= to.AddSeconds(2) && to != DateTime.MinValue) { if (end > to) to = end; continue; }   // bersambung
-                    if (to != DateTime.MinValue) result.Add(new Span { From = from.ToLocalTime(), To = to.ToLocalTime() });
-                    from = s.StartUtc; to = end;
+                    Cache c = CacheOf(t.Key);
+                    if (t == selected)
+                    {
+                        var l = new List<Span>();
+                        Collect(c, a, b, now, l);
+                        one = Merge(l);
+                    }
+                    Collect(c, a, b, now, union);
                 }
-                if (to != DateTime.MinValue) result.Add(new Span { From = from.ToLocalTime(), To = to.ToLocalTime() });
+                all = Merge(union);
             }
-            return result;
+            ToLocal(one);
+            ToLocal(all);
         }
 
-        /// <summary>Jam berikutnya yang perlu diambil, -1 bila tidak ada. Dipanggil dalam lock.</summary>
-        long Next(Cache c, DateTime now)
+        /// <summary>Awal urutan rekaman kamera terpilih sebelum / sesudah waktu itu (waktu lokal). Pending = data masih
+        /// diambil, panggil lagi nanti. Dicari paling jauh 48 jam.</summary>
+        public SeekState FindSequence(DateTime fromLocal, bool forward, out DateTime target)
+        {
+            target = fromLocal;
+            DateTime now = DateTime.UtcNow;
+            DateTime from = fromLocal.ToUniversalTime();
+            if (from > now) from = now;
+            lock (gate)
+            {
+                seekHour = -1;
+                if (closed || selected == null) return SeekState.None;
+                if (seekSince == DateTime.MinValue) seekSince = now;
+                Cache c = CacheOf(selected.Key);
+                long h0 = HourOf(from), nowHour = HourOf(now);
+                for (int n = 0; n <= MaxSeekHours; n++)
+                {
+                    long h = forward ? h0 + n : h0 - n;
+                    if (h > nowHour) break;
+                    Hour x;
+                    bool have = c.Hours.TryGetValue(h, out x) && x.Ok;
+                    // jam yang belum selesai saat diambil: rekaman bisa bertambah sejak itu, ambil lagi untuk pencarian ini
+                    if (have && x.FetchedAt < HourStart(h + 1).AddMinutes(2) && x.FetchedAt < seekSince.AddSeconds(-5) && (forward || x.FetchedAt < from))
+                        have = x.Ok = false;
+                    if (!have)
+                    {
+                        if (c.Error.Length > 0 && Paused(selected, now)) return SeekState.Failed;
+                        seekHour = h;
+                        Start(now);
+                        return SeekState.Pending;
+                    }
+                    var l = new List<Span>();
+                    Collect(c, HourStart(forward ? h0 : h), HourStart(forward ? h + 1 : h0 + 1), now, l);
+                    l = Merge(l);
+                    if (forward)
+                    {
+                        foreach (Span s in l)
+                            if (s.From > from.AddSeconds(1)) { target = s.From.ToLocalTime(); return SeekState.Found; }
+                    }
+                    else
+                    {
+                        for (int i = l.Count - 1; i >= 0; i--)
+                        {
+                            if (l[i].From >= from.AddSeconds(-3)) continue;
+                            // mulai tepat di awal jam yang diambil: mungkin lanjutan dari jam sebelumnya, periksa jam itu dulu
+                            if (l[i].From > HourStart(h).AddSeconds(2) || n == MaxSeekHours) { target = l[i].From.ToLocalTime(); return SeekState.Found; }
+                            break;
+                        }
+                    }
+                }
+                return SeekState.None;
+            }
+        }
+
+        /// <summary>Pencarian urutan selesai atau dibatalkan.</summary>
+        public void CancelSeek() { lock (gate) { seekHour = -1; seekSince = DateTime.MinValue; } }
+
+        /// <summary>Bangunkan pekerja bila ada yang perlu diambil. Dipanggil dalam lock.</summary>
+        void Start(DateTime now)
+        {
+            Target t;
+            if (Next(now, out t) < 0) return;
+            if (worker == null)
+            {
+                worker = new Thread(Work);
+                worker.IsBackground = true;
+                worker.Start();
+            }
+            wake.Set();
+        }
+
+        bool Paused(Target t, DateTime now)
         {
             DateTime until;
-            if (pausedUntil.TryGetValue(NvrKey(nvr), out until) && now < until) return -1;
+            if (pausedUntil.TryGetValue(NvrKey(t.Nvr), out until) && now < until) return true;
+            return pausedUntil.TryGetValue(t.Key, out until) && now < until;
+        }
+
+        static bool Needs(Target t, long h, DateTime now)
+        {
+            Hour x;
+            if (!CacheOf(t.Key).Hours.TryGetValue(h, out x) || !x.Ok) return true;
+            // diambil sebelum jam itu selesai (rekaman masih bertambah): segarkan tiap menit
+            return x.FetchedAt < HourStart(h + 1).AddMinutes(2) && (now - x.FetchedAt).TotalSeconds >= 60;
+        }
+
+        /// <summary>Jam dan kamera berikutnya yang perlu diambil, -1 bila tidak ada. Urutan: pencarian urutan rekaman,
+        /// kamera terpilih, lalu kamera lain. Dipanggil dalam lock.</summary>
+        long Next(DateTime now, out Target target)
+        {
+            target = selected;
+            if (seekHour >= 0 && selected != null && !Paused(selected, now) && Needs(selected, seekHour, now)) return seekHour;
+            if (selected != null && !Paused(selected, now))
+                foreach (long h in wanted)
+                    if (Needs(selected, h, now)) return h;
             foreach (long h in wanted)
-            {
-                Hour x;
-                if (!c.Hours.TryGetValue(h, out x) || !x.Ok) return h;
-                // diambil sebelum jam itu selesai (rekaman masih bertambah): segarkan tiap menit
-                DateTime hourEnd = new DateTime((h + 1) * TimeSpan.TicksPerHour, DateTimeKind.Utc);
-                if (x.FetchedAt < hourEnd.AddMinutes(2) && (now - x.FetchedAt).TotalSeconds >= 60) return h;
-            }
+                foreach (Target t in targets)
+                {
+                    if (t == selected || Paused(t, now) || !Needs(t, h, now)) continue;
+                    target = t;
+                    return h;
+                }
+            target = null;
             return -1;
         }
 
         void Work()
         {
-            NvrSession sess = null;
-            string sessKey = null;
+            var sessions = new Dictionary<string, NvrSession>();     // satu sesi per NVR
             try
             {
                 while (!closed)
                 {
-                    NvrRecord n = null;
-                    string k = null;
-                    int ch = 0;
-                    long hour = -1;
-                    lock (gate)
-                    {
-                        Cache c;
-                        if (nvr != null && caches.TryGetValue(key, out c)) hour = Next(c, DateTime.UtcNow);
-                        if (hour >= 0) { n = nvr; k = key; ch = channel; }
-                    }
+                    Target t = null;
+                    long hour;
+                    lock (gate) hour = Next(DateTime.UtcNow, out t);
                     if (hour < 0)
                     {
                         if (wake.WaitOne(IdleMs)) continue;
                         lock (gate)
                         {
-                            Cache c;
-                            if (nvr != null && caches.TryGetValue(key, out c) && Next(c, DateTime.UtcNow) >= 0) continue;
+                            Target other;
+                            if (Next(DateTime.UtcNow, out other) >= 0) continue;
                             worker = null;                  // lama tidak diperlukan: logout, thread selesai
                         }
                         break;
                     }
-                    if (sessKey != NvrKey(n))
-                    {
-                        if (sess != null) sess.Logout();
-                        sessKey = NvrKey(n);
-                        sess = new NvrSession("daftar rekaman " + n.Name, n.ToEndpoint());
-                    }
-                    Fetch(sess, n, k, ch, hour);
+                    NvrSession sess;
+                    string nk = NvrKey(t.Nvr);
+                    if (!sessions.TryGetValue(nk, out sess)) sessions[nk] = sess = new NvrSession("daftar rekaman " + t.Nvr.Name, t.Nvr.ToEndpoint());
+                    Fetch(sess, t, hour);
                     if (!closed && changed != null) changed();
                     Thread.Sleep(50);
                 }
@@ -283,7 +449,7 @@ namespace IproNvrTool
             catch (Exception ex) { Log.Write("Daftar rekaman: " + ex.Message); }
             finally
             {
-                if (sess != null) sess.Logout();
+                foreach (NvrSession s in sessions.Values) s.Logout();
                 lock (gate)
                 {
                     if (worker == Thread.CurrentThread) worker = null;
@@ -291,12 +457,13 @@ namespace IproNvrTool
             }
         }
 
-        void Fetch(NvrSession sess, NvrRecord n, string k, int ch, long hour)
+        void Fetch(NvrSession sess, Target t, long hour)
         {
-            DateTime start = new DateTime(hour * TimeSpan.TicksPerHour, DateTimeKind.Utc);
+            DateTime start = HourStart(hour);
             DateTime asked = DateTime.UtcNow;
             string error = "";
             int pause = 30;
+            bool wholeNvr = false;      // gagal yang berlaku untuk seluruh NVR (jaringan, login, sibuk), bukan hanya kamera ini
             RecList.Result r = null;
             int gen = 0;
             try
@@ -305,14 +472,14 @@ namespace IproNvrTool
                 gen = sess.Generation;
                 // STARTTIME / ENDTIME = UTC, rentang maksimal 1 jam
                 string yyh = start.ToString("yyMMddHH", CultureInfo.InvariantCulture);
-                HttpWebRequest req = sess.Request("httpdl.cgi", "STARTTIME=" + yyh + "0000&ENDTIME=" + yyh + "5959&KIND=LIST&CAM=" + ch + "&PC=AS60", 20000);
+                HttpWebRequest req = sess.Request("httpdl.cgi", "STARTTIME=" + yyh + "0000&ENDTIME=" + yyh + "5959&KIND=LIST&CAM=" + t.Channel + "&PC=AS60", 20000);
                 req.ReadWriteTimeout = 20000;
                 lock (gate) { if (closed) return; current = req; }
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (Stream s = resp.GetResponseStream())
                     r = RecList.Parse(RecList.ReadBody(s));
                 error = r.Error;
-                if (r.Busy) pause = 15;
+                if (r.Busy) { pause = 15; wholeNvr = true; }
                 else if (error.Length > 0) { pause = 60; sess.Invalidate(gen); }
             }
             catch (Exception ex)
@@ -324,18 +491,18 @@ namespace IproNvrTool
                 bool refused = hr != null && (hr.StatusCode == HttpStatusCode.Unauthorized || hr.StatusCode == HttpStatusCode.Forbidden);
                 if (refused || (!sess.IsLoggedIn && we == null)) pause = 300;     // login ditolak: jangan diulang cepat (akun bisa terkunci)
                 if (refused) sess.Invalidate(gen);
+                wholeNvr = refused || hr == null;
             }
             finally { lock (gate) current = null; }
 
             lock (gate)
             {
-                Cache c;
-                if (!caches.TryGetValue(k, out c)) return;
+                Cache c = CacheOf(t.Key);
                 if (error.Length > 0)
                 {
-                    if (c.Error != error) Log.Write("Daftar rekaman " + n.Name + " CAM " + ch + ": " + error);
+                    if (c.Error != error) Log.Write("Daftar rekaman " + t.Nvr.Name + " CAM " + t.Channel + ": " + error);
                     c.Error = error;
-                    pausedUntil[NvrKey(n)] = DateTime.UtcNow.AddSeconds(pause);
+                    pausedUntil[wholeNvr ? NvrKey(t.Nvr) : t.Key] = DateTime.UtcNow.AddSeconds(pause);
                     return;
                 }
                 c.Error = "";
