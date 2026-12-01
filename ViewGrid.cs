@@ -122,6 +122,11 @@ namespace IproNvrTool
         readonly Label lblName = new Label();
         readonly Label lblRec = new Label();   // tanda rekam: ● R
         readonly Label lblEmpty = new Label();
+        readonly Label lblInd = new Label();   // indikator di judul: PLAYBACK, zoom digital, PTZ
+        readonly CellToolbar bar = new CellToolbar();   // toolbar hover
+        bool wasOver, overlayOn;
+        PtzPanel ptzp;                                  // kontrol PTZ di atas gambar (dibuat saat pertama dibuka)
+        readonly System.Windows.Forms.Timer hoverTimer = new System.Windows.Forms.Timer();
         bool placed;
 
         public event Action<ViewCell> CellSelected;
@@ -169,11 +174,28 @@ namespace IproNvrTool
             lblRec.Tag = "nostyle";
             lblRec.Visible = false;
             lblName.Controls.Add(lblRec);
+            lblInd.Dock = DockStyle.Right;
+            lblInd.AutoSize = false;
+            lblInd.UseMnemonic = false;
+            lblInd.Font = Asm.F(8f, true);
+            lblInd.ForeColor = Color.FromArgb(240, 170, 60);
+            lblInd.BackColor = Asm.Bar;
+            lblInd.TextAlign = ContentAlignment.MiddleCenter;
+            lblInd.Tag = "nostyle";
+            lblInd.Visible = false;
+            lblName.Controls.Add(lblInd);
+            lblInd.BringToFront();   // di kiri tanda rekam
             Controls.Add(lblName);
+            bar.ButtonClicked += OnBarButton;
+            Controls.Add(bar);
+            hoverTimer.Interval = 250;
+            hoverTimer.Tick += delegate { PollHover(); };
+            ImageClicked += delegate(ViewCell c, PointF p) { if (ptzp != null) ptzp.Center(p); };
 
             HookMouse(this);
             HookMouse(lblEmpty);
             HookMouse(lblName);
+            HookMouse(lblInd);
             SizeChanged += delegate { UpdateOut(); };
             UpdateOut();
         }
@@ -458,6 +480,156 @@ namespace IproNvrTool
             else lblName.Text = " " + TitleText() + (StatusText.Length > 0 ? "  -  " + StatusText : "");
             lblName.Visible = mode != 2 && HasCamera;
             RefreshRec();
+            hoverTimer.Enabled = HasCamera && !IsDisposed;
+            if (!HasCamera) { ShowOverlay(false); if (ptzp != null) ptzp.Visible = false; }
+            UpdateOut();
+            UpdateIndicators();
+        }
+
+        // ---------- toolbar hover, zoom digital, PTZ ----------
+
+        /// <summary>Zoom digital tersedia: kotak GPU, atau dewarp fisheye di aplikasi (sudut pandang).</summary>
+        public bool CanDigitalZoom { get { return !Playback && HasCamera && ((d3d != null && d3dPic == null && D3dWall.CanZoom(d3d)) || PtzActive); } }
+        public bool PtzOpen { get { return ptzp != null && ptzp.Visible; } }
+        public bool ToolbarShown { get { return overlayOn; } }
+        public CellToolbar Toolbar { get { return bar; } }
+        public PtzPanel PtzControl { get { return ptzp; } }
+
+        /// <summary>Pembesaran zoom digital saat ini (1 = tanpa zoom).</summary>
+        public double ZoomFactor
+        {
+            get
+            {
+                if (PtzActive) return 80.0 / fHfov;
+                return d3d != null && d3dPic == null ? D3dWall.ZoomLevel(d3d) : 1.0;
+            }
+        }
+
+        public void ZoomStep(double f)
+        {
+            if (!CanDigitalZoom) return;
+            if (PtzActive) { fHfov = Math.Max(25, Math.Min(120, fHfov / f)); Rerender(); }
+            else D3dWall.ZoomBy(d3d, (float)f);
+            UpdateIndicators();
+        }
+
+        public void ZoomReset()
+        {
+            if (PtzActive) { fHfov = 80; Rerender(); }
+            else if (d3d != null && d3dPic == null) D3dWall.ResetZoom(d3d);
+            UpdateIndicators();
+        }
+
+        /// <summary>Tampilkan/sembunyikan toolbar hover (otomatis saat mouse masuk/keluar area).</summary>
+        public void ShowOverlay(bool on)
+        {
+            on = on && HasCamera && Visible;
+            if (overlayOn == on) { if (on) PlaceOverlay(); return; }
+            overlayOn = on;
+            if (!on) bar.Visible = false;
+            else { UpdateBar(); PlaceOverlay(); }
+        }
+
+        void PlaceOverlay()
+        {
+            int top = Padding.Top + (lblName.Visible ? lblName.Height : 0) + Asm.S(3);
+            int g = Asm.S(3);
+            int right = ClientSize.Width - Padding.Right - g;
+            bool pz = ptzp != null && ptzp.Visible;
+            if (pz) ptzp.Fit(ClientSize.Width - Padding.Horizontal - 2 * g, ClientSize.Height - Padding.Vertical - (top - Padding.Top) - g);
+            bool fitsBelow = pz && top + bar.Height + g + ptzp.Height <= ClientSize.Height - Padding.Bottom - g;
+            bar.Location = new Point(Math.Max(Padding.Left, right - bar.Width), top);
+            // PTZ di bawah toolbar bila muat; bila item terlalu kecil, PTZ menggantikan toolbar (ditutup lewat tombol X di PTZ)
+            bar.Visible = overlayOn && (!pz || fitsBelow);
+            if (bar.Visible) bar.BringToFront();
+            if (pz)
+            {
+                ptzp.Location = new Point(Math.Max(Padding.Left, right - ptzp.Width), fitsBelow ? top + bar.Height + g : top);
+                ptzp.BringToFront();
+            }
+        }
+
+        void UpdateBar()
+        {
+            bool zoom = CanDigitalZoom;
+            bar.Set("zout", zoom, false);
+            bar.Set("zin", zoom, false);
+            bar.Set("zreset", zoom && ZoomFactor > 1.02, false);
+            bar.Set("snap", CurrentImageAvailable && AsmApp.Can(Perm.StillPrint), false);
+            bar.Set("max", true, false);
+            bar.Set("ptz", !Playback && AsmApp.Can(Perm.Camera), PtzOpen);
+        }
+
+        bool CurrentImageAvailable { get { return Playback ? (Pic != null && Pic.Image != null) : (d3d != null || Tile != null || d3dPic != null); } }
+
+        void PollHover()
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            bool over = false;
+            try
+            {
+                Form f = FindForm();
+                over = f != null && (Form.ActiveForm == f || f.ContainsFocus) && Visible && ClientRectangle.Contains(PointToClient(Control.MousePosition));
+            }
+            catch { }
+            if (Playback && ptzp != null && ptzp.Visible) { ptzp.Visible = false; PlaceOverlay(); }
+            if (!over && ptzp != null && ptzp.Visible && ptzp.ContainsFocus) over = true;
+            if (over != wasOver) { wasOver = over; ShowOverlay(over); }   // hanya saat mouse masuk/keluar
+            if (bar.Visible) UpdateBar();
+            UpdateIndicators();
+        }
+
+        void OnBarButton(string id)
+        {
+            switch (id)
+            {
+                case "ptz": TogglePtz(); break;
+                case "zin": ZoomStep(1.25); break;
+                case "zout": ZoomStep(0.8); break;
+                case "zreset": ZoomReset(); break;
+                case "snap":
+                    {
+                        Image im = CurrentImage;
+                        string p = im == null ? null : Stills.Save(im, Dir.Title(NvrId, Channel));
+                        if (p != null) MessageBox.Show("Image saved:\n" + p, "Snapshot");
+                        break;
+                    }
+                case "max": if (CellDoubleClicked != null) CellDoubleClicked(this); break;
+            }
+            UpdateBar();
+        }
+
+        public void TogglePtz()
+        {
+            if (!HasCamera || Playback || !AsmApp.Can(Perm.Camera)) return;
+            if (ptzp == null)
+            {
+                ptzp = new PtzPanel(delegate { return this; });
+                ptzp.CloseRequested += TogglePtz;
+                Controls.Add(ptzp);
+                HookMouse(ptzp);
+            }
+            ptzp.Visible = !ptzp.Visible;
+            if (!ptzp.Visible) ptzp.CenterMode = false;
+            if (!overlayOn && ptzp.Visible) overlayOn = true;
+            PlaceOverlay();
+            UpdateBar();
+            UpdateIndicators();
+        }
+
+        void UpdateIndicators()
+        {
+            var sb = new System.Text.StringBuilder();
+            if (HasCamera && Playback) sb.Append("PLAYBACK  ");
+            if (HasCamera && CanDigitalZoom && ZoomFactor > 1.02) sb.Append("x" + ZoomFactor.ToString("0.0") + "  ");
+            if (PtzOpen) sb.Append("PTZ  ");
+            string t = sb.ToString().TrimEnd();
+            if (lblInd.Text != t)
+            {
+                lblInd.Text = t;
+                lblInd.Width = t.Length == 0 ? 0 : TextRenderer.MeasureText(t, lblInd.Font).Width + Asm.S(14);
+            }
+            lblInd.Visible = t.Length > 0 && lblName.Visible;
         }
 
         /// <summary>Tanda ● R di judul area bila kamera ini sedang direkam NVR.</summary>
@@ -477,6 +649,10 @@ namespace IproNvrTool
             if (lblMsg != null) lblMsg.Visible = false;
             lblEmpty.Visible = true;
             lblName.Visible = false;
+            ShowOverlay(false);
+            if (ptzp != null) { ptzp.Visible = false; ptzp.CenterMode = false; }
+            hoverTimer.Stop();
+            UpdateIndicators();
         }
 
         Control d3d;   // kotak kamera berdekode GPU (Direct3D) sebagai pengganti Tile
@@ -1032,6 +1208,7 @@ namespace IproNvrTool
             if (disposing)
             {
                 InfoModeChanged -= OnInfoMode;
+                hoverTimer.Stop(); hoverTimer.Dispose();
                 StopLive();
                 if (Pic != null && Pic.Image != null) { Image im = Pic.Image; Pic.Image = null; im.Dispose(); }
                 if (lblMsg != null && lblMsg.Font != null) { try { lblMsg.Font.Dispose(); } catch { } }

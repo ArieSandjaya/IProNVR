@@ -906,6 +906,17 @@ float4 ps(VSO i) : SV_Target
         /// <summary>Status sambungan ("" = gambar tampil); dipanggil di UI thread.</summary>
         public event Action<string> StatusChanged;
         public bool Zoomed { get { return _t.Zoom > 1.01f; } }
+        /// <summary>Pembesaran zoom digital saat ini (1 = tanpa zoom).</summary>
+        public float ZoomLevel { get { return _t.Zoom; } }
+        /// <summary>Kalikan zoom digital (mis. 1.25 atau 0.8) di sekitar titik tengah yang sedang tampil; batas 1x-8x.</summary>
+        public void ZoomBy(float f)
+        {
+            float z1 = Math.Max(1f, Math.Min(8f, _t.Zoom * f));
+            if (z1 < 1.02f) z1 = 1f;
+            _t.Zoom = z1;
+            Clamp();
+        }
+        public void ResetZoom() { _t.Zoom = 1f; _t.Cx = 0.5f; _t.Cy = 0.5f; }
         volatile bool _headless;
         /// <summary>Mode tanpa gambar: hanya dekode dan salin ke tekstur (dipakai fisheye: gambar diambil lewat Snapshot lalu di-dewarp aplikasi).</summary>
         public bool Headless { get { return _headless; } set { _headless = value; } }

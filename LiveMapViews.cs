@@ -68,12 +68,10 @@ namespace IproNvrTool
         SequencePanel seqp;
         QuickPlaybackPanel qpp;
         DownloadPanel dlp;
-        CameraControlPanel ctl;
         PlaybackController pbc;
         readonly Scrubber scrub = new Scrubber();
         ModeButtons modeButtons;
         readonly System.Windows.Forms.Timer pbTimer = new System.Windows.Forms.Timer();
-        readonly CollapseHandle hBottom = new CollapseHandle(true);
 
         public LiveView(int number)
         {
@@ -178,8 +176,6 @@ namespace IproNvrTool
             handle.Dock = DockStyle.Left;
             handle.Click += delegate { fp.Visible = !fp.Visible; handle.Collapsed = !fp.Visible; handle.Invalidate(); };
 
-            ctl = new CameraControlPanel(delegate { return grid.Selected; });
-            ctl.Dock = DockStyle.Bottom;
             pbc = new PlaybackController(grid, this);
             pbc.Info += delegate(string t) { lblInfo.Text = t; };
             pbc.ModeChanged += OnPlaybackModeChanged;
@@ -201,18 +197,13 @@ namespace IproNvrTool
             pbTimer.Interval = 500;
             pbTimer.Tick += delegate { PlaybackTick(); };
             pbTimer.Start();
-            hBottom.Dock = DockStyle.Bottom;
-            hBottom.Click += delegate { hBottom.Collapsed = !hBottom.Collapsed; FitBottom(); hBottom.Invalidate(); };
-            grid.SelectionChanged += delegate { ctl.RefreshState(); qpp.RefreshCamera(); dlp.RefreshCamera(); };
-            grid.CamerasChanged += delegate { ctl.RefreshState(); qpp.RefreshCamera(); dlp.RefreshCamera(); };
-            grid.CellImageClicked += delegate(ViewCell vc, PointF p) { if (!vc.Playback) ctl.Center(p); };
+            grid.SelectionChanged += delegate { qpp.RefreshCamera(); dlp.RefreshCamera(); };
+            grid.CamerasChanged += delegate { qpp.RefreshCamera(); dlp.RefreshCamera(); };
 
             var center = new Panel();
             center.Dock = DockStyle.Fill;
             center.Controls.Add(grid);
             center.Controls.Add(scrub);
-            center.Controls.Add(hBottom);
-            center.Controls.Add(ctl);
             center.Controls.Add(toolbar);
             Controls.Add(center);
             Controls.Add(handle);
@@ -226,14 +217,7 @@ namespace IproNvrTool
         void PlayCamera(CamRef r, DateTime utc)
         {
             StopSeq();
-            if (PlayAll(utc)) ctl.RefreshState();
-        }
-
-        /// <summary>Panel Camera saat live; saat playback diganti garis waktu.</summary>
-        void FitBottom()
-        {
-            hBottom.Visible = !pbc.Active;
-            ctl.Visible = !pbc.Active && !hBottom.Collapsed;
+            PlayAll(utc);
         }
 
         /// <summary>Putar semua kamera di tampilan dari waktu ini dan pindahkan bar playback ke sana.</summary>
@@ -257,8 +241,6 @@ namespace IproNvrTool
         {
             bool pb = pbc.Active;
             UpdateScrub();
-            FitBottom();
-            ctl.RefreshState();
             if (!pb) lblInfo.Text = "Live";
         }
 

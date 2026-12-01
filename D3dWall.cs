@@ -146,6 +146,46 @@ namespace IproNvrTool
             catch { }
         }
 
+        static PropertyInfo zoomLevelProp;
+        static MethodInfo zoomByM, zoomResetM;
+
+        /// <summary>Pembesaran zoom digital kotak GPU (1 = tanpa zoom).</summary>
+        public static float ZoomLevel(Control c)
+        {
+            try
+            {
+                if (zoomLevelProp == null) zoomLevelProp = c.GetType().GetProperty("ZoomLevel");
+                return zoomLevelProp == null ? 1f : (float)zoomLevelProp.GetValue(c, null);
+            }
+            catch { return 1f; }
+        }
+
+        /// <summary>Kotak GPU mendukung tombol zoom digital (versi IproD3D.dll yang baru).</summary>
+        public static bool CanZoom(Control c)
+        {
+            try { return c != null && c.GetType().GetMethod("ZoomBy") != null; } catch { return false; }
+        }
+
+        public static void ZoomBy(Control c, float f)
+        {
+            try
+            {
+                if (zoomByM == null) zoomByM = c.GetType().GetMethod("ZoomBy");
+                if (zoomByM != null) zoomByM.Invoke(c, new object[] { f });
+            }
+            catch { }
+        }
+
+        public static void ResetZoom(Control c)
+        {
+            try
+            {
+                if (zoomResetM == null) zoomResetM = c.GetType().GetMethod("ResetZoom");
+                if (zoomResetM != null) zoomResetM.Invoke(c, null);
+            }
+            catch { }
+        }
+
         static PropertyInfo zoomedProp;
 
         public static bool IsZoomed(Control c)
