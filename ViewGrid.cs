@@ -490,6 +490,8 @@ namespace IproNvrTool
 
         /// <summary>Zoom digital tersedia: kotak GPU, atau dewarp fisheye di aplikasi (sudut pandang).</summary>
         public bool CanDigitalZoom { get { return !Playback && HasCamera && ((d3d != null && d3dPic == null && D3dWall.CanZoom(d3d)) || PtzActive); } }
+        /// <summary>Beberapa kamera tampil sekaligus (bukan satu item atau item diperbesar): pad PTZ tidak ditawarkan.</summary>
+        public bool MultiView { get { ViewGrid g = Parent as ViewGrid; return g != null && g.Layout.Count > 1 && g.MaximizedIndex < 0; } }
         public bool PtzOpen { get { return ptzp != null && ptzp.Visible; } }
         public bool ToolbarShown { get { return overlayOn; } }
         public CellToolbar Toolbar { get { return bar; } }
@@ -557,7 +559,9 @@ namespace IproNvrTool
             bar.Set("zreset", zoom && ZoomFactor > 1.02, false);
             bar.Set("snap", CurrentImageAvailable && AsmApp.Can(Perm.StillPrint), false);
             bar.Set("max", true, false);
-            bar.Set("ptz", !Playback && AsmApp.Can(Perm.Camera), PtzOpen);
+            bar.SetHidden("ptz", MultiView);
+            bar.Set("ptz", !Playback && !MultiView && AsmApp.Can(Perm.Camera), PtzOpen);
+            if (overlayOn) PlaceOverlay();
         }
 
         bool CurrentImageAvailable { get { return Playback ? (Pic != null && Pic.Image != null) : (d3d != null || Tile != null || d3dPic != null); } }
@@ -572,7 +576,7 @@ namespace IproNvrTool
                 over = f != null && (Form.ActiveForm == f || f.ContainsFocus) && Visible && ClientRectangle.Contains(PointToClient(Control.MousePosition));
             }
             catch { }
-            if (Playback && ptzp != null && ptzp.Visible) { ptzp.Visible = false; PlaceOverlay(); }
+            if ((Playback || MultiView) && ptzp != null && ptzp.Visible) { ptzp.Visible = false; ptzp.CenterMode = false; PlaceOverlay(); }
             if (!over && ptzp != null && ptzp.Visible && ptzp.ContainsFocus) over = true;
             if (over != wasOver) { wasOver = over; ShowOverlay(over); }   // hanya saat mouse masuk/keluar
             if (bar.Visible) UpdateBar();
@@ -601,7 +605,7 @@ namespace IproNvrTool
 
         public void TogglePtz()
         {
-            if (!HasCamera || Playback || !AsmApp.Can(Perm.Camera)) return;
+            if (!HasCamera || Playback || MultiView || !AsmApp.Can(Perm.Camera)) return;
             if (ptzp == null)
             {
                 ptzp = new PtzPanel(delegate { return this; });

@@ -15,7 +15,7 @@ atau menu More > "Classic tools".
   - Area gambar: seret kamera dari pohon, tukar kamera antar area dengan seret, klik ganda = perbesar, klik kanan = Snapshot / Print / Quick export / Remove camera / Save view.
   - Status bar: waktu, SEQ, langkah FF/REW, LIVE/PLAY, ERR, ALM.
   - **Item kamera**: judul dengan nama kamera dan indikator (tanda rekam, PLAYBACK, zoom digital xN, PTZ). Saat mouse di atas item muncul **toolbar**: PTZ, zoom digital - / + / reset, snapshot, perbesar/pulihkan.
-  - **PTZ di atas gambar** (tombol PTZ): pad arah, Wide/Tele, preset 1-256 + Go, dan menu "..." (fokus, iris, klik gambar untuk pusatkan, AUX1-8, simpan preset). Tutup dengan tombol PTZ atau X. Di item kecil toolbar disembunyikan selama PTZ terbuka dan panel diperkecil.
+  - **PTZ di atas gambar** (tombol PTZ): pad arah, Wide/Tele, preset 1-256 + Go, dan menu "..." (fokus, iris, klik gambar untuk pusatkan, AUX1-8, simpan preset). Tutup dengan tombol PTZ atau X. Di item kecil toolbar disembunyikan selama PTZ terbuka dan panel diperkecil. Tombol PTZ hanya ada bila satu kamera tampil atau item diperbesar (tidak di tampilan banyak kamera).
   - Zoom digital: tombol toolbar atau roda mouse, geser dengan tarik kiri, klik tengah = 1x (kotak GPU; kamera fisheye memakai tombol yang sama untuk sudut pandang).
   - Tab Playback, garis waktu (lihat di bawah).
 - **Garis waktu playback**

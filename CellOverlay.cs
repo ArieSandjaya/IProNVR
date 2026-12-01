@@ -13,7 +13,7 @@ namespace IproNvrTool
         {
             public string Id, Tip, Text;
             public AsmIcon Icon;
-            public bool Enabled = true, Checked;
+            public bool Enabled = true, Checked, Hidden;
             public Rectangle R;
         }
 
@@ -55,7 +55,17 @@ namespace IproNvrTool
         public void Click(string id)
         {
             Btn b = Get(id);
-            if (b != null && b.Enabled && ButtonClicked != null) ButtonClicked(id);
+            if (b != null && b.Enabled && !b.Hidden && ButtonClicked != null) ButtonClicked(id);
+        }
+
+        /// <summary>Sembunyikan/tampilkan tombol (susunan toolbar dihitung ulang).</summary>
+        public void SetHidden(string id, bool hidden)
+        {
+            Btn b = Get(id);
+            if (b == null || b.Hidden == hidden) return;
+            b.Hidden = hidden;
+            Relayout();
+            Invalidate();
         }
 
         void Relayout()
@@ -63,6 +73,7 @@ namespace IproNvrTool
             int h = Asm.S(26), x = Asm.S(2);
             foreach (Btn b in Buttons)
             {
+                if (b.Hidden) continue;
                 int w = b.Text != null ? Asm.S(40) : Asm.S(26);
                 b.R = new Rectangle(x, Asm.S(2), w, h);
                 x += w + Asm.S(2);
@@ -70,7 +81,7 @@ namespace IproNvrTool
             Size = new Size(x + Asm.S(1), h + Asm.S(4));
         }
 
-        Btn At(Point p) { foreach (Btn b in Buttons) if (b.R.Contains(p)) return b; return null; }
+        Btn At(Point p) { foreach (Btn b in Buttons) if (!b.Hidden && b.R.Contains(p)) return b; return null; }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
@@ -95,6 +106,7 @@ namespace IproNvrTool
             using (var pen = new Pen(Asm.Border)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
             foreach (Btn b in Buttons)
             {
+                if (b.Hidden) continue;
                 Color fg = b.Enabled ? Asm.Text : Color.FromArgb(95, 95, 95);
                 if (b.Checked) { using (var br = new SolidBrush(Asm.Accent)) g.FillRectangle(br, b.R); fg = Color.White; }
                 else if (b == hot && b.Enabled) { using (var br = new SolidBrush(Color.FromArgb(62, 66, 70))) g.FillRectangle(br, b.R); }
