@@ -15,10 +15,11 @@ namespace IproNvrTool
         public readonly AsmButton Playback, Live;
         bool playback;
 
-        public ModeButtons(int height, Action toPlayback, Action toLive)
+        public ModeButtons(int height, Action toPlayback, Action toLive, bool compact = false)
         {
-            Playback = Make("PLAYBACK", 92, height, "Playback (mulai 5 menit lalu)", delegate { if (!playback) toPlayback(); });
-            Live = Make("LIVE", 62, height, "Kembali ke live", delegate { if (playback) toLive(); });
+            Playback = Make("PLAYBACK", compact ? 66 : 92, height, "Playback (mulai 5 menit lalu)", delegate { if (!playback) toPlayback(); });
+            Live = Make("LIVE", compact ? 40 : 62, height, "Kembali ke live", delegate { if (playback) toLive(); });
+            if (compact) { Playback.Font = Live.Font = Asm.F(7.5f, true); Playback.IconPad = Live.IconPad = Asm.S(2); }
             Playback.Margin = new Padding(Asm.S(8), 0, 0, 0);
             Live.Margin = new Padding(Asm.S(1), 0, 0, 0);
             Live.Highlight = true;

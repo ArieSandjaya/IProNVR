@@ -41,6 +41,8 @@ namespace IproNvrTool
             tabs.AddPage("Camera", tCam);
             tabs.AddPage("HDD", tPb);
             Controls.Add(tabs);
+            // tab HDD memakai tombol kecil: panel dipendekkan supaya area gambar lebih luas
+            tabs.SelectedChanged += delegate { Height = tabs.SelectedIndex == 1 ? HddPage.PanelHeight : Asm.S(181); };
             holdTimer.Interval = 350;
             holdTimer.Tick += delegate
             {

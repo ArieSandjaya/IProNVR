@@ -372,6 +372,7 @@ namespace IproNvrTool
         public bool Borderless;
         public Color? IconColor;
         public int GridN;               // >0: gambar pola layar n x n (kotak kecil) sebagai ikon
+        public int IconPad = -1;        // jarak ikon ke tepi (piksel); -1 = bawaan. Diperkecil untuk tombol ringkas.
         bool isChecked;
 
         public AsmButton()
@@ -421,7 +422,7 @@ namespace IproNvrTool
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Color flat = Borderless && !hot && !isChecked && !down ? (Parent != null ? Parent.BackColor : Asm.Panel) : bg;
             bool glass = !(Borderless && !hot && !isChecked && !down);
-            int rad = Asm.S(6);
+            int rad = Math.Max(2, Math.Min(Asm.S(6), Height / 5));
             Rectangle rr = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var gp = Asm.RoundRect(rr, rad))
             {
@@ -435,7 +436,7 @@ namespace IproNvrTool
                     using (var p = new Pen(isChecked || Highlight ? Asm.Accent : Asm.BtnBorder)) g.DrawPath(p, gp);
             }
             Color fg = !Enabled ? Color.FromArgb(135, 141, 156) : (IconColor.HasValue ? IconColor.Value : Asm.Text);
-            int pad = Asm.S(5);
+            int pad = IconPad >= 0 ? IconPad : Asm.S(5);
             if (GridN > 0)
             {
                 int box = Math.Min(Width, Height) - pad * 3;
@@ -1180,7 +1181,8 @@ namespace IproNvrTool
                 SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
                 Tag = "nostyle";
             }
-            Rectangle Rect(int i) { int h = Asm.S(93); return new Rectangle(0, i * (h + 2), Width, h); }
+            int TabHeight { get { return Math.Max(1, Math.Min(Asm.S(93), (Height - 2 * (Owner.titles.Count - 1)) / Math.Max(1, Owner.titles.Count))); } }
+            Rectangle Rect(int i) { int h = TabHeight; return new Rectangle(0, i * (h + 2), Width, h); }
             protected override void OnMouseDown(MouseEventArgs e)
             {
                 for (int i = 0; i < Owner.titles.Count; i++) if (Rect(i).Contains(e.Location)) { Owner.SelectedIndex = i; break; }
@@ -1202,7 +1204,7 @@ namespace IproNvrTool
                     g.RotateTransform(-90);
                     using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
                     using (var br = new SolidBrush(on ? Asm.Label : Asm.Text))
-                        g.DrawString(Owner.titles[i], Asm.F(12f, true), br, 0, 0, sf);
+                        g.DrawString(Owner.titles[i], Asm.F(TabHeight < Asm.S(60) ? 8f : 12f, true), br, 0, 0, sf);   // panel ringkas: huruf kecil
                     g.Restore(st);
                 }
             }

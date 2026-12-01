@@ -119,7 +119,7 @@ namespace IproNvrTool
             center.Tag = "nostyle";
 
             toolbar.Dock = DockStyle.Top;
-            toolbar.Height = Asm.S(73);
+            toolbar.Height = Asm.S(37);
             toolbar.BackColor = Asm.Panel;
             toolbar.Tag = "nostyle";
             statusBar.Dock = DockStyle.Bottom;
@@ -214,10 +214,12 @@ namespace IproNvrTool
 
         // =============== toolbar ===============
 
+        static int ToolH { get { return Asm.S(26); } }
+
         void BuildToolbar()
         {
             toolFlow.Dock = DockStyle.Fill;
-            toolFlow.Padding = new Padding(Asm.S(4), Asm.S(10), 0, 0);
+            toolFlow.Padding = new Padding(Asm.S(4), Asm.S(5), 0, 0);
             toolFlow.WrapContents = false;
             toolFlow.Tag = "nostyle";
             toolbar.Controls.Add(toolFlow);
@@ -230,7 +232,7 @@ namespace IproNvrTool
             toolFlow.Controls.Add(shortcutHost);
             BuildShortcuts();
             var layBtn = new AsmButton(AsmIcon.ChevronDown, "Pola layar", null);
-            layBtn.Size = new Size(Asm.S(26), Asm.S(51)); layBtn.Margin = new Padding(0, 0, Asm.S(8), 0);
+            layBtn.Size = new Size(Asm.S(18), ToolH); layBtn.IconPad = Asm.S(3); layBtn.Margin = new Padding(0, 0, Asm.S(8), 0);
             layBtn.Click += delegate { ShowLayoutMenu(layBtn); };
 
             toolFlow.Controls.Add(layBtn);
@@ -240,12 +242,12 @@ namespace IproNvrTool
                 new AsmButton(AsmIcon.Camera, "Still picture", delegate { DoStill(); }),
                 new AsmButton(AsmIcon.Print, "Print", delegate { DoPrint(); }),
                 new AsmButton(AsmIcon.Close, "Kosongkan semua area", delegate { StopSequence(); ExitPlayback(); Grid.ClearAll(); }) };
-            foreach (AsmButton tbb in tb) { tbb.Size = new Size(Asm.S(62), Asm.S(51)); tbb.Margin = new Padding(0, 0, Asm.S(1), 0); toolFlow.Controls.Add(tbb); }
-            modeButtons = new ModeButtons(Asm.S(51), delegate
+            foreach (AsmButton tbb in tb) { tbb.Size = new Size(Asm.S(31), ToolH); tbb.IconPad = Asm.S(3); tbb.Margin = new Padding(0, 0, Asm.S(1), 0); toolFlow.Controls.Add(tbb); }
+            modeButtons = new ModeButtons(ToolH, delegate
             {
                 if (!Grid.Cells.Any(c => c.HasCamera)) { MessageBox.Show("Belum ada kamera di area gambar."); return; }
                 PlayAtUtc(DateTime.UtcNow.AddMinutes(-5));
-            }, delegate { ExitPlayback(); });
+            }, delegate { ExitPlayback(); }, true);
             toolFlow.Controls.Add(modeButtons.Playback);
             toolFlow.Controls.Add(modeButtons.Live);
             toolFlow.SizeChanged += delegate { FitToolbar(); };
@@ -282,7 +284,8 @@ namespace IproNvrTool
                 var b = new AsmButton();
                 int cnt = ScreenLayout.ById(id).Count;
                 b.GridN = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(cnt)));
-                b.Size = new Size(Asm.S(62), Asm.S(51));
+                b.Size = new Size(Asm.S(31), ToolH);
+                b.IconPad = Asm.S(2);
                 b.Margin = new Padding(0, 0, Asm.S(1), 0);
                 b.Tag = id;
                 tips.SetToolTip(b, "Pola " + id);
@@ -492,6 +495,8 @@ namespace IproNvrTool
             opTabs.AddPage("Camera", tCam);
             opTabs.AddPage("HDD", tHdd);
             opPanel.Controls.Add(opTabs);
+            // tab HDD memakai tombol kecil: panel dipendekkan supaya area gambar lebih luas
+            opTabs.SelectedChanged += delegate { opPanel.Height = opTabs.SelectedIndex == 1 ? HddPage.PanelHeight : Asm.S(181); };
 
             // ---- Camera ----
             pad = new PtzPad();

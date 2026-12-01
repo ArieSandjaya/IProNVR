@@ -28,6 +28,9 @@ namespace IproNvrTool
     /// supaya tampilannya identik.</summary>
     public static class HddPage
     {
+        /// <summary>Tinggi panel bawah saat tab HDD tampil (tombol berukuran setengah dari tab Camera).</summary>
+        public static int PanelHeight { get { return Asm.S(100); } }
+
         public static Panel Build(ToolTip tips, Action<Action<PlaybackEngine>> each, Action<int> skipBy, Action<DateTime> playAt,
             Action exitPb, Action quickDl, out ComboBox cmbSkip, out DateTimePicker dtpGo)
         {
@@ -40,14 +43,15 @@ namespace IproNvrTool
             {
                 var b = new AsmButton();
                 b.Icon = ic;
-                b.SetBounds(Asm.S(10 + col * 100), Asm.S(row == 0 ? 11 : 104), Asm.S(80), Asm.S(56));
+                b.IconPad = Asm.S(3);
+                b.SetBounds(Asm.S(14 + col * 64), Asm.S(row == 0 ? 6 : 52), Asm.S(40), Asm.S(28));
                 b.Click += delegate { act(); };
                 tips.SetToolTip(b, tip);
                 h.Controls.Add(b);
                 var l = new Label();
-                l.Text = label; l.ForeColor = Asm.Label; l.Font = Asm.F(11f, false); l.Tag = "nostyle";
+                l.Text = label; l.ForeColor = Asm.Label; l.Font = Asm.F(7.5f, false); l.Tag = "nostyle";
                 l.TextAlign = ContentAlignment.MiddleCenter;
-                l.SetBounds(b.Left - Asm.S(10), b.Bottom + Asm.S(1), Asm.S(100), Asm.S(20));
+                l.SetBounds(b.Left - Asm.S(12), b.Bottom + Asm.S(1), Asm.S(64), Asm.S(15));
                 h.Controls.Add(l);
                 return b;
             };
@@ -71,30 +75,32 @@ namespace IproNvrTool
             cmbSkip.BackColor = Asm.Input; cmbSkip.ForeColor = Asm.Label;
             cmbSkip.Items.AddRange(new object[] { "10s", "30s", "1m", "5m", "10m", "30m", "1h" });
             cmbSkip.SelectedIndex = 1;
-            cmbSkip.SetBounds(Asm.S(620), Asm.S(120), Asm.S(104), Asm.S(26));
+            cmbSkip.Font = Asm.F(8f, false);
+            cmbSkip.SetBounds(Asm.S(402), Asm.S(55), Asm.S(64), Asm.S(22));
             h.Controls.Add(cmbSkip);
-            var lsk = new Label(); lsk.Text = "SKIP TIME"; lsk.ForeColor = Asm.Label; lsk.Font = Asm.F(11f, false); lsk.Tag = "nostyle";
-            lsk.TextAlign = ContentAlignment.MiddleCenter; lsk.SetBounds(Asm.S(620), Asm.S(162), Asm.S(104), Asm.S(20)); h.Controls.Add(lsk);
+            var lsk = new Label(); lsk.Text = "SKIP TIME"; lsk.ForeColor = Asm.Label; lsk.Font = Asm.F(7.5f, false); lsk.Tag = "nostyle";
+            lsk.TextAlign = ContentAlignment.MiddleCenter; lsk.SetBounds(Asm.S(402), Asm.S(81), Asm.S(64), Asm.S(15)); h.Controls.Add(lsk);
 
-            var spd1 = new AsmButton(); spd1.Icon = AsmIcon.Plus; spd1.SetBounds(Asm.S(750), Asm.S(11), Asm.S(86), Asm.S(50));
+            var spd1 = new AsmButton(); spd1.Icon = AsmIcon.Plus; spd1.IconPad = Asm.S(3); spd1.SetBounds(Asm.S(482), Asm.S(6), Asm.S(43), Asm.S(25));
             spd1.Click += delegate { each(delegate(PlaybackEngine e) { e.SpeedUp(); }); }; tips.SetToolTip(spd1, "Percepat putaran (0.25x - 16x)"); h.Controls.Add(spd1);
-            var sm = new AsmButton(); sm.Icon = AsmIcon.Minus; sm.SetBounds(Asm.S(750), Asm.S(78), Asm.S(86), Asm.S(50));
+            var sm = new AsmButton(); sm.Icon = AsmIcon.Minus; sm.IconPad = Asm.S(3); sm.SetBounds(Asm.S(482), Asm.S(39), Asm.S(43), Asm.S(25));
             sm.Click += delegate { each(delegate(PlaybackEngine e) { e.SpeedDown(); }); }; tips.SetToolTip(sm, "Perlambat putaran (0.25x - 16x)"); h.Controls.Add(sm);
-            var lsp = new Label(); lsp.Text = "Speed"; lsp.ForeColor = Asm.Label; lsp.Font = Asm.F(11f, false); lsp.Tag = "nostyle";
-            lsp.TextAlign = ContentAlignment.MiddleCenter; lsp.SetBounds(Asm.S(750), Asm.S(132), Asm.S(86), Asm.S(20)); h.Controls.Add(lsp);
+            var lsp = new Label(); lsp.Text = "Speed"; lsp.ForeColor = Asm.Label; lsp.Font = Asm.F(7.5f, false); lsp.Tag = "nostyle";
+            lsp.TextAlign = ContentAlignment.MiddleCenter; lsp.SetBounds(Asm.S(482), Asm.S(66), Asm.S(43), Asm.S(15)); h.Controls.Add(lsp);
 
             dtp = dtpGo = new DateTimePicker();
             dtpGo.Format = DateTimePickerFormat.Custom;
-            dtpGo.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
-            dtpGo.SetBounds(Asm.S(870), Asm.S(8), Asm.S(190), Asm.S(26));
+            dtpGo.CustomFormat = "yyyy/MM/dd HH:mm:ss";
+            dtpGo.Font = Asm.F(8f, false);
+            dtpGo.SetBounds(Asm.S(542), Asm.S(6), Asm.S(180), Asm.S(24));
             dtpGo.Value = DateTime.Now.AddMinutes(-10);
             h.Controls.Add(dtpGo);
-            var go = new AsmButton(); go.Icon = AsmIcon.Play; go.Label = "Go"; go.Font = Asm.F(10f, false);
-            go.SetBounds(Asm.S(870), Asm.S(40), Asm.S(92), Asm.S(34)); go.Click += delegate { playAt(dtp.Value.ToUniversalTime()); }; h.Controls.Add(go);
-            var lv = new AsmButton(); lv.Icon = AsmIcon.Live; lv.Label = "Live"; lv.Font = Asm.F(10f, false);
-            lv.SetBounds(Asm.S(968), Asm.S(40), Asm.S(92), Asm.S(34)); lv.Click += delegate { exitPb(); }; h.Controls.Add(lv);
-            var qd = new AsmButton(); qd.Icon = AsmIcon.Download; qd.Label = "Quick DL"; qd.Font = Asm.F(10f, false);
-            qd.SetBounds(Asm.S(870), Asm.S(80), Asm.S(190), Asm.S(34)); qd.Click += delegate { quickDl(); }; h.Controls.Add(qd);
+            var go = new AsmButton(); go.Icon = AsmIcon.Play; go.Label = "Go"; go.Font = Asm.F(8f, false); go.IconPad = Asm.S(4);
+            go.SetBounds(Asm.S(542), Asm.S(36), Asm.S(62), Asm.S(22)); go.Click += delegate { playAt(dtp.Value.ToUniversalTime()); }; h.Controls.Add(go);
+            var lv = new AsmButton(); lv.Icon = AsmIcon.Live; lv.Label = "Live"; lv.Font = Asm.F(8f, false); lv.IconPad = Asm.S(4);
+            lv.SetBounds(Asm.S(608), Asm.S(36), Asm.S(62), Asm.S(22)); lv.Click += delegate { exitPb(); }; h.Controls.Add(lv);
+            var qd = new AsmButton(); qd.Icon = AsmIcon.Download; qd.Label = "Quick DL"; qd.Font = Asm.F(8f, false); qd.IconPad = Asm.S(4);
+            qd.SetBounds(Asm.S(542), Asm.S(64), Asm.S(128), Asm.S(22)); qd.Click += delegate { quickDl(); }; h.Controls.Add(qd);
             return h;
         }
     }
