@@ -155,12 +155,12 @@ namespace IproNvrTool
         /// <summary>Semua kamera di tampilan ini diputar dari waktu itu (UTC), tetap di area yang sama.</summary>
         public bool PlayAtUtc(DateTime utc)
         {
-            if (!AsmApp.Can(Perm.Playback)) { MessageBox.Show("Tidak ada hak playback."); return false; }
+            if (!AsmApp.Can(Perm.Playback)) { MessageBox.Show("You do not have playback permission."); return false; }
             if (!grid.PlaybackMode) grid.SetPlaybackMode(true);
             SyncEngines(false);
             if (engines.Count == 0)
             {
-                MessageBox.Show("Belum ada kamera di area gambar.");
+                MessageBox.Show("There is no camera in the view.");
                 grid.SetPlaybackMode(false);
                 return false;
             }

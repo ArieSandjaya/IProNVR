@@ -271,7 +271,7 @@ float4 ps(VSO i) : SV_Target
         public D3D.Texture2D Tex;
         public int TexW, TexH;
         public bool HasFrame, M709 = true, FullRange;
-        public string Status = "Menyambung...";
+        public string Status = "Connecting...";
         public long Decoded, Copied, Shown;
         public int DecW, DecH;
         public bool Failed;
@@ -475,7 +475,7 @@ float4 ps(VSO i) : SV_Target
                 }
                 catch (Exception ex)
                 {
-                    Status = "Galat: " + ex.Message;
+                    Status = "Error: " + ex.Message;
                     Say(Status);
                 }
                 if (Stop) break;
@@ -503,7 +503,7 @@ float4 ps(VSO i) : SV_Target
             AVDictionary* opt = null;
             try
             {
-                Status = "Menyambung...";
+                Status = "Connecting...";
                 fc = ffmpeg.avformat_alloc_context();
                 _intr = Intr;
                 fc->interrupt_callback.callback = new AVIOInterruptCB_callback_func { Pointer = Marshal.GetFunctionPointerForDelegate(_intr) };
@@ -552,7 +552,7 @@ float4 ps(VSO i) : SV_Target
                 pkt = ffmpeg.av_packet_alloc();
                 fr = ffmpeg.av_frame_alloc();
                 Say("terhubung " + par->codec_id + (_sw ? " [software]" : " [GPU]") + " " + par->width + "x" + par->height + (UseMain ? " (utama)" : " (sub)"));
-                Status = "Menunggu frame...";
+                Status = "Waiting for video...";
                 bool main0 = UseMain;
                 ClearQ();
                 var tbr = fc->streams[vi]->time_base;
@@ -927,7 +927,7 @@ float4 ps(VSO i) : SV_Target
             _t.Name = name; _t.Url = url; _t.MainUrl = mainUrl; _t.Log = log;
             fps = fps < 5 ? 5 : fps > 30 ? 30 : fps;
             _t.MinIntervalMs = 1000 / fps - 4;
-            _t.Status = "Menyambung...";
+            _t.Status = "Connecting...";
         }
 
         protected override void OnPaintBackground(PaintEventArgs e) { }
@@ -1336,7 +1336,7 @@ float4 ps(VSO i) : SV_Target
                 t.Rel = new RectangleF(rects[i * 4], rects[i * 4 + 1], rects[i * 4 + 2], rects[i * 4 + 3]);
                 if (sm != null && i < sm.Length && sm[i] && !string.IsNullOrEmpty(t.MainUrl)) { t.AdaptMain = true; t.UseMain = true; }
                 t.MinIntervalMs = 1000 / _fps - 4;
-                if (i >= maxStreams) { t.Status = "Dibatasi (batas stream " + maxStreams + ")"; t.Visible = false; t.Failed = true; }
+                if (i >= maxStreams) { t.Status = "Limited (stream limit " + maxStreams + ")"; t.Visible = false; t.Failed = true; }
                 _tiles[i] = t;
             }
             var h = Handle;   // paksa handle dibuat

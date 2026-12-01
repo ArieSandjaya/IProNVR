@@ -55,18 +55,18 @@ namespace IproNvrTool
                 h.Controls.Add(l);
                 return b;
             };
-            pb(AsmIcon.PrevChap, "PREV", "Mundur 5 menit", 0, 0, delegate { each(delegate(PlaybackEngine e) { e.Skip(-300); }); });
+            pb(AsmIcon.PrevChap, "PREV", "Back 5 minutes", 0, 0, delegate { each(delegate(PlaybackEngine e) { e.Skip(-300); }); });
             pb(AsmIcon.FastRew, "REW", "Fast reverse", 1, 0, delegate { each(delegate(PlaybackEngine e) { e.FastReverse(); }); });
-            pb(AsmIcon.Reverse, "REV PLAY", "Putar mundur", 2, 0, delegate { each(delegate(PlaybackEngine e) { e.Reverse(); }); });
-            pb(AsmIcon.Play, "PLAY", "Putar maju", 3, 0, delegate { each(delegate(PlaybackEngine e) { e.Play(); }); });
+            pb(AsmIcon.Reverse, "REV PLAY", "Play backward", 2, 0, delegate { each(delegate(PlaybackEngine e) { e.Reverse(); }); });
+            pb(AsmIcon.Play, "PLAY", "Play forward", 3, 0, delegate { each(delegate(PlaybackEngine e) { e.Play(); }); });
             pb(AsmIcon.FastFwd, "FF", "Fast forward", 4, 0, delegate { each(delegate(PlaybackEngine e) { e.FastForward(); }); });
-            pb(AsmIcon.NextChap, "NEXT", "Maju 5 menit", 5, 0, delegate { each(delegate(PlaybackEngine e) { e.Skip(300); }); });
-            pb(AsmIcon.CurveBack, "REV SKIP", "Mundur sebesar SKIP TIME", 0, 1, delegate { skipBy(-1); });
-            pb(AsmIcon.StepBack, "PREV IMAGE", "Frame sebelumnya", 1, 1, delegate { each(delegate(PlaybackEngine e) { e.Step(false); }); });
+            pb(AsmIcon.NextChap, "NEXT", "Forward 5 minutes", 5, 0, delegate { each(delegate(PlaybackEngine e) { e.Skip(300); }); });
+            pb(AsmIcon.CurveBack, "REV SKIP", "Back by SKIP TIME", 0, 1, delegate { skipBy(-1); });
+            pb(AsmIcon.StepBack, "PREV IMAGE", "Previous image", 1, 1, delegate { each(delegate(PlaybackEngine e) { e.Step(false); }); });
             pb(AsmIcon.Pause, "PAUSE", "Pause", 2, 1, delegate { each(delegate(PlaybackEngine e) { e.Pause(); }); });
             pb(AsmIcon.Stop, "STOP", "Stop", 3, 1, delegate { each(delegate(PlaybackEngine e) { e.Stop(); }); });
-            pb(AsmIcon.StepFwd, "NEXT IMAGE", "Frame berikutnya", 4, 1, delegate { each(delegate(PlaybackEngine e) { e.Step(true); }); });
-            pb(AsmIcon.CurveFwd, "SKIP", "Maju sebesar SKIP TIME", 5, 1, delegate { skipBy(1); });
+            pb(AsmIcon.StepFwd, "NEXT IMAGE", "Next image", 4, 1, delegate { each(delegate(PlaybackEngine e) { e.Step(true); }); });
+            pb(AsmIcon.CurveFwd, "SKIP", "Forward by SKIP TIME", 5, 1, delegate { skipBy(1); });
 
             ComboBox skip;
             cmbSkip = skip = new ComboBox();
@@ -82,9 +82,9 @@ namespace IproNvrTool
             lsk.TextAlign = ContentAlignment.MiddleCenter; lsk.SetBounds(Asm.S(402), Asm.S(81), Asm.S(64), Asm.S(15)); h.Controls.Add(lsk);
 
             var spd1 = new AsmButton(); spd1.Icon = AsmIcon.Plus; spd1.IconPad = Asm.S(3); spd1.SetBounds(Asm.S(482), Asm.S(6), Asm.S(43), Asm.S(25));
-            spd1.Click += delegate { each(delegate(PlaybackEngine e) { e.SpeedUp(); }); }; tips.SetToolTip(spd1, "Percepat putaran (0.25x - 16x)"); h.Controls.Add(spd1);
+            spd1.Click += delegate { each(delegate(PlaybackEngine e) { e.SpeedUp(); }); }; tips.SetToolTip(spd1, "Faster (0.25x - 16x)"); h.Controls.Add(spd1);
             var sm = new AsmButton(); sm.Icon = AsmIcon.Minus; sm.IconPad = Asm.S(3); sm.SetBounds(Asm.S(482), Asm.S(39), Asm.S(43), Asm.S(25));
-            sm.Click += delegate { each(delegate(PlaybackEngine e) { e.SpeedDown(); }); }; tips.SetToolTip(sm, "Perlambat putaran (0.25x - 16x)"); h.Controls.Add(sm);
+            sm.Click += delegate { each(delegate(PlaybackEngine e) { e.SpeedDown(); }); }; tips.SetToolTip(sm, "Slower (0.25x - 16x)"); h.Controls.Add(sm);
             var lsp = new Label(); lsp.Text = "Speed"; lsp.ForeColor = Asm.Label; lsp.Font = Asm.F(7.5f, false); lsp.Tag = "nostyle";
             lsp.TextAlign = ContentAlignment.MiddleCenter; lsp.SetBounds(Asm.S(482), Asm.S(66), Asm.S(43), Asm.S(15)); h.Controls.Add(lsp);
 

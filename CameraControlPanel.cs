@@ -128,21 +128,21 @@ namespace IproNvrTool
             };
 
             // Zoom / Focus
-            put(HoldBtn("Wide -", "Zoom out (tahan)", -1, null), 8, 11, 76, 56);
-            btnCenter = OpBtn(AsmIcon.None, "Center", "Klik gambar = pusatkan kamera ke titik itu", null, 76);
+            put(HoldBtn("Wide -", "Zoom out (hold)", -1, null), 8, 11, 76, 56);
+            btnCenter = OpBtn(AsmIcon.None, "Center", "Click the image to center the camera on that point", null, 76);
             btnCenter.Toggle = true;
             put(btnCenter, 88, 11, 76, 56);
-            put(HoldBtn("Tele +", "Zoom in (tahan)", 1, null), 168, 11, 76, 56);
+            put(HoldBtn("Tele +", "Zoom in (hold)", 1, null), 168, 11, 76, 56);
             cap("Zoom", 8, 69, 236);
             put(HoldBtn("Auto", "Auto focus", 0, "CMD=FOCUS&CTRL=AUTO&CTRL=START"), 8, 104, 76, 56);
-            put(HoldBtn("Near", "Focus dekat", 0, "CMD=FOCUS&CTRL=NEAR&CTRL=START"), 88, 104, 76, 56);
-            put(HoldBtn("Far", "Focus jauh", 0, "CMD=FOCUS&CTRL=FAR&CTRL=START"), 168, 104, 76, 56);
+            put(HoldBtn("Near", "Focus near", 0, "CMD=FOCUS&CTRL=NEAR&CTRL=START"), 88, 104, 76, 56);
+            put(HoldBtn("Far", "Focus far", 0, "CMD=FOCUS&CTRL=FAR&CTRL=START"), 168, 104, 76, 56);
             cap("Focus", 8, 161, 236);
 
             // Brightness + kecepatan
-            put(HoldBtn("-", "Iris tutup", 0, "CMD=IRIS&CTRL=CLOSE&CTRL=START"), 262, 11, 76, 56);
+            put(HoldBtn("-", "Close iris", 0, "CMD=IRIS&CTRL=CLOSE&CTRL=START"), 262, 11, 76, 56);
             put(HoldBtn("Reset", "Iris reset", 0, "CMD=IRIS&CTRL=RESET&CTRL=START"), 342, 11, 76, 56);
-            put(HoldBtn("+", "Iris buka", 0, "CMD=IRIS&CTRL=OPEN&CTRL=START"), 422, 11, 76, 56);
+            put(HoldBtn("+", "Open iris", 0, "CMD=IRIS&CTRL=OPEN&CTRL=START"), 422, 11, 76, 56);
             cap("Brightness", 262, 69, 236);
             var l1 = new Label(); l1.Text = "Speed"; l1.ForeColor = Asm.Muted; l1.Tag = "nostyle"; l1.SetBounds(Asm.S(262), Asm.S(108), Asm.S(70), Asm.S(20)); cp.Controls.Add(l1);
             trkSpeed = new TrackBar();
@@ -163,10 +163,10 @@ namespace IproNvrTool
             numPreset.Minimum = 1; numPreset.Maximum = 256; numPreset.Value = 1;
             numPreset.BackColor = Asm.Panel; numPreset.ForeColor = Asm.Text;
             numPreset.SetBounds(Asm.S(682), Asm.S(8), Asm.S(168), Asm.S(26)); cp.Controls.Add(numPreset);
-            put(OpBtn(AsmIcon.None, "Go", "Panggil preset", delegate { SendCtl("CMD=PRESET&NO=" + (int)numPreset.Value); }, 80), 682, 38, 82, 36);
-            put(OpBtn(AsmIcon.None, "Program", "Simpan posisi saat ini ke preset", delegate
+            put(OpBtn(AsmIcon.None, "Go", "Go to preset", delegate { SendCtl("CMD=PRESET&NO=" + (int)numPreset.Value); }, 80), 682, 38, 82, 36);
+            put(OpBtn(AsmIcon.None, "Program", "Save the current position as this preset", delegate
             {
-                if (MessageBox.Show("Simpan posisi kamera saat ini ke preset " + (int)numPreset.Value + "?", "Preset", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                if (MessageBox.Show("Save the current camera position as preset " + (int)numPreset.Value + "?", "Preset", MessageBoxButtons.YesNo) == DialogResult.Yes)
                     SendCtl("CMD=PRESETPRG&NO=" + (int)numPreset.Value);
             }, 80), 768, 38, 82, 36);
             cap("Preset", 682, 76, 168);

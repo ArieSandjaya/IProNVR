@@ -6,31 +6,40 @@ using System.Windows.Forms;
 
 namespace IproNvrTool
 {
-    /// <summary>Warna, font, dan bantuan umum untuk tampilan ala ASM300 (gelap, panel biru-abu, aksen biru).</summary>
+    /// <summary>Warna, font, dan bantuan umum untuk tampilan ala XProtect Smart Client (abu gelap netral, aksen biru).</summary>
     public static class Asm
     {
-        // palet disamplel dari screenshot ASM300
-        public static readonly Color Bg = Color.FromArgb(10, 15, 13);
-        public static readonly Color Panel = Color.FromArgb(16, 26, 21);       // #15181f badan panel samping
-        public static readonly Color Panel2 = Color.FromArgb(23, 35, 29);      // #202229 tombol / kolom
-        public static readonly Color Bar = Color.FromArgb(29, 43, 36);         // #303643 bar accordion
-        public static readonly Color BarHot = Color.FromArgb(38, 58, 47);
-        public static readonly Color BarOpen = Color.FromArgb(29, 43, 36);
-        public static readonly Color Border = Color.FromArgb(42, 62, 52);      // #404a5c
-        public static readonly Color Text = Color.FromArgb(214, 224, 218);     // #b6bcd2 teks & ikon
-        public static readonly Color Muted = Color.FromArgb(135, 152, 143);     // nonaktif / teks redup (cukup terang di latar gelap)
-        public static readonly Color Accent = Color.FromArgb(52, 211, 153);   // #6892bf
-        public static readonly Color TabBg = Color.FromArgb(14, 66, 48);       // #1e374d tab aktif
-        public static readonly Color TabLine = Color.FromArgb(5, 150, 105);    // #456180
-        public static readonly Color Input = Color.FromArgb(9, 15, 12);       // #0d0e10 kolom isian
-        public static readonly Color BtnBorder = Color.FromArgb(42, 62, 52);   // #353e4d
-        public static readonly Color ViewBorder = Color.FromArgb(95, 95, 95);  // #5f5f5f
-        public static readonly Color CellFrame = Color.FromArgb(95, 95, 95);   // bingkai tipis antar area gambar
-        public static readonly Color Label = Color.FromArgb(225, 232, 228);    // #dddddd label
-        public static readonly Color Danger = Color.FromArgb(224, 122, 95);
-        public static readonly Color Ok = Color.FromArgb(52, 211, 153);
-        public static readonly Color Warn = Color.FromArgb(212, 165, 116);
-        public static readonly Color Yellow = Color.FromArgb(212, 165, 116);
+        public static readonly Color Bg = Color.FromArgb(31, 31, 31);          // latar jendela
+        public static readonly Color Panel = Color.FromArgb(30, 30, 30);       // badan panel samping
+        public static readonly Color Panel2 = Color.FromArgb(52, 54, 56);      // tombol / kolom
+        public static readonly Color Bar = Color.FromArgb(42, 46, 49);         // bar & latar tombol pasif
+        public static readonly Color BarHot = Color.FromArgb(62, 69, 74);
+        public static readonly Color BarOpen = Color.FromArgb(52, 60, 66);
+        public static readonly Color Border = Color.FromArgb(70, 72, 74);
+        public static readonly Color Text = Color.FromArgb(230, 230, 230);     // teks & ikon
+        public static readonly Color Muted = Color.FromArgb(150, 150, 150);    // nonaktif / teks redup
+        public static readonly Color Accent = Color.FromArgb(94, 146, 185);    // biru #5E92B9
+        public static readonly Color TabBg = Color.FromArgb(70, 112, 141);     // tombol aktif
+        public static readonly Color TabLine = Color.FromArgb(120, 165, 196);
+        public static readonly Color Input = Color.FromArgb(22, 22, 22);       // kolom isian
+        public static readonly Color BtnBorder = Color.FromArgb(80, 82, 84);
+        public static readonly Color ViewBorder = Color.FromArgb(60, 60, 60);
+        public static readonly Color CellFrame = Color.FromArgb(60, 60, 60);   // bingkai tipis antar area gambar
+        public static readonly Color Label = Color.FromArgb(232, 232, 232);
+        public static readonly Color Danger = Color.FromArgb(224, 96, 80);
+        public static readonly Color Ok = Color.FromArgb(104, 190, 112);
+        public static readonly Color Warn = Color.FromArgb(255, 176, 64);
+        public static readonly Color Yellow = Color.FromArgb(250, 201, 70);
+
+        // kerangka jendela
+        public static readonly Color Chrome = Color.FromArgb(20, 22, 23);      // baris judul & baris tab
+        public static readonly Color Header = Color.FromArgb(32, 36, 39);      // kepala panel, atas gradasi (#202427)
+        public static readonly Color HeaderEnd = Color.FromArgb(1, 3, 2);      // kepala panel, bawah gradasi
+        public static readonly Color ToolBar = Color.FromArgb(30, 35, 37);     // toolbar workspace
+        public static readonly Color TabTop = Color.FromArgb(146, 182, 214);   // tab aktif, atas gradasi (#92B6D6)
+        public static readonly Color TabBottom = Color.FromArgb(83, 131, 151); // tab aktif, bawah gradasi (#538397)
+        public static readonly Color SelRow = Color.FromArgb(223, 223, 223);   // baris terpilih di panel kiri
+        public static readonly Color SelText = Color.FromArgb(18, 18, 18);
 
         public static GraphicsPath RoundRect(Rectangle r, int rad)
         {
@@ -173,7 +182,7 @@ namespace IproNvrTool
     {
         None, Menu, Live, Map, Setting, Search, Play, Reverse, Pause, Stop, FastFwd, FastRew, NextFrame, PrevFrame,
         SkipFwd, SkipBack, PrevRec, NextRec, Camera, Print, Full, Plus, Minus, Close, ChevronDown, ChevronUp, ChevronLeft,
-        ChevronRight, Folder, Download, Alarm, Mic, Speaker, Layout, PrevChap, NextChap, StepBack, StepFwd, CurveBack, CurveFwd
+        ChevronRight, Folder, Download, Alarm, Mic, Speaker, Layout, PrevChap, NextChap, StepBack, StepFwd, CurveBack, CurveFwd, Help, Key, Reload
     }
 
     public static class AsmIcons
@@ -355,6 +364,19 @@ namespace IproNvrTool
                         g.DrawRectangle(pen, x0 + .12f * s, y0 + .14f * s, .76f * s, .72f * s);
                         L(.5f, .14f, .5f, .86f); L(.12f, .5f, .88f, .5f);
                         break;
+                    case AsmIcon.Help:
+                        g.DrawEllipse(pen, R(.1f, .1f, .8f, .8f));
+                        g.DrawArc(pen, R(.35f, .27f, .3f, .26f), 180, 250);
+                        L(.5f, .53f, .5f, .6f); g.FillEllipse(br, R(.45f, .68f, .1f, .1f));
+                        break;
+                    case AsmIcon.Key:
+                        g.DrawEllipse(pen, R(.3f, .08f, .4f, .4f));
+                        L(.5f, .48f, .5f, .9f); L(.5f, .72f, .66f, .72f); L(.5f, .88f, .66f, .88f);
+                        break;
+                    case AsmIcon.Reload:
+                        g.DrawArc(pen, R(.18f, .18f, .64f, .64f), -50, 290);
+                        Fill(new[] { P(.62f, .08f), P(.92f, .2f), P(.64f, .4f) });
+                        break;
                 }
             }
             g.SmoothingMode = old;
@@ -420,8 +442,9 @@ namespace IproNvrTool
             else if (isChecked || Highlight) bg = Asm.TabBg;
             else if (hot) bg = Asm.BarHot;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Color flat = Borderless && !hot && !isChecked && !down ? (Parent != null ? Parent.BackColor : Asm.Panel) : bg;
-            bool glass = !(Borderless && !hot && !isChecked && !down);
+            bool plain = Borderless && !hot && !isChecked && !down && !Highlight;
+            Color flat = plain ? (Parent != null ? Parent.BackColor : Asm.Panel) : bg;
+            bool glass = !plain;
             int rad = Math.Max(2, Math.Min(Asm.S(6), Height / 5));
             Rectangle rr = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var gp = Asm.RoundRect(rr, rad))
@@ -477,7 +500,7 @@ namespace IproNvrTool
         public bool Detachable = true;
     }
 
-    /// <summary>Strip tab di title bar: "Operation window", "Live window", "Map window", "Setup", "Search".</summary>
+    /// <summary>Baris tab gaya XProtect Smart Client: Live, Playback, Sequence Explorer, Map, lalu tab tambahan (Setup, Live 1..4).</summary>
     public class AsmTabStrip : Control
     {
         readonly List<AsmTab> tabs = new List<AsmTab>();
@@ -497,7 +520,7 @@ namespace IproNvrTool
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
             Tag = "nostyle";
-            Height = Asm.S(34);
+            Height = Asm.S(40);
         }
 
         public string Selected { get { return selected; } }
@@ -547,46 +570,46 @@ namespace IproNvrTool
             {
                 foreach (AsmTab t in tabs)
                 {
-                    int w = TextRenderer.MeasureText(g, t.Title, Asm.F(12.5f, false)).Width + Asm.S(34) + Asm.S(30) + (t.Closable ? Asm.S(22) : 0);
-                    rects.Add(new Rectangle(x, Height - Asm.S(42), w, Asm.S(40)));
-                    x += w + 4;
+                    int w = TextRenderer.MeasureText(g, t.Title, Asm.F(11f, false)).Width + Asm.S(48) + (t.Closable ? Asm.S(24) : 0);
+                    w = Math.Max(Asm.S(104), w);
+                    rects.Add(new Rectangle(x, 0, w, Height - 1));
+                    x += w;
                 }
             }
         }
 
+        /// <summary>Batas tab (untuk pengujian dan penempatan).</summary>
+        public Rectangle TabBounds(string key)
+        {
+            Layout2();
+            for (int i = 0; i < tabs.Count; i++) if (tabs[i].Key == key) return rects[i];
+            return Rectangle.Empty;
+        }
+
         Rectangle CloseRect(Rectangle r)
         {
-            int s = Asm.S(14);
-            return new Rectangle(r.Right - s - Asm.S(22), r.Y + (r.Height - s) / 2, s, s);
+            int s = Asm.S(16);
+            return new Rectangle(r.Right - s - Asm.S(10), r.Y + (r.Height - s) / 2, s, s);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(Asm.Bg);
+            g.Clear(Asm.Chrome);
             Layout2();
-            using (var ln = new Pen(Asm.Accent)) g.DrawLine(ln, 0, Height - 2, Width, Height - 2);
-            using (var ln = new Pen(Asm.TabLine)) g.DrawLine(ln, 0, Height - 1, Width, Height - 1);
             for (int i = 0; i < tabs.Count; i++)
             {
                 AsmTab t = tabs[i];
                 Rectangle r = rects[i];
+                if (r.Width <= 0 || r.Height <= 0) continue;
                 bool sel = t.Key == selected;
-                int sl = Asm.S(18);                           // sisi kanan miring seperti tab ASM300
-                var poly = new[] { new Point(r.X, r.Bottom), new Point(r.X, r.Y), new Point(r.Right - sl, r.Y), new Point(r.Right, r.Bottom) };
-                if (sel)
-                {
-                    using (var b = new LinearGradientBrush(new Rectangle(r.X, r.Y, Math.Max(1, r.Width), Math.Max(1, r.Height)), Color.FromArgb(18, 92, 66), Asm.TabBg, 90f)) g.FillPolygon(b, poly);
-                    using (var p = new Pen(Color.FromArgb(110, 231, 183))) g.DrawLines(p, poly);
-                }
-                else
-                {
-                    using (var b = new SolidBrush(i == hotIdx ? Asm.Bar : Asm.Panel)) g.FillPolygon(b, poly);
-                    using (var p = new Pen(Asm.BtnBorder)) g.DrawLines(p, poly);
-                }
-                AsmIcons.Draw(g, AsmIcon.Live, new Rectangle(r.X + Asm.S(10), r.Y + (r.Height - Asm.S(22)) / 2, Asm.S(22), Asm.S(22)), sel ? Color.FromArgb(160, 205, 245) : Asm.Muted);
-                TextRenderer.DrawText(g, t.Title, Asm.F(12.5f, false), new Rectangle(r.X + Asm.S(40), r.Y, r.Width - Asm.S(40) - sl - (t.Closable ? Asm.S(22) : 0), r.Height),
-                    sel ? Color.FromArgb(209, 250, 229) : Asm.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                Color top = sel ? Asm.TabTop : (i == hotIdx ? Asm.BarHot : Asm.Header);
+                Color bottom = sel ? Asm.TabBottom : (i == hotIdx ? Asm.Header : Asm.HeaderEnd);
+                using (var b = new LinearGradientBrush(new Rectangle(r.X, r.Y - 1, r.Width, r.Height + 2), top, bottom, 90f)) g.FillRectangle(b, r);
+                using (var p = new Pen(Asm.Border)) g.DrawLine(p, r.Right - 1, r.Y, r.Right - 1, r.Bottom);
+                int cw = t.Closable ? Asm.S(24) : 0;
+                TextRenderer.DrawText(g, t.Title, Asm.F(11f, false), new Rectangle(r.X, r.Y, r.Width - cw, r.Height), Color.White,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
                 if (t.Closable)
                 {
                     Rectangle c = CloseRect(r);
@@ -594,10 +617,11 @@ namespace IproNvrTool
                     {
                         using (var b = new SolidBrush(Asm.BarHot)) g.FillRectangle(b, c);
                     }
-                    Rectangle ic = Rectangle.Inflate(c, -Asm.S(3), -Asm.S(3));
-                    AsmIcons.Draw(g, AsmIcon.Close, ic, sel ? Asm.Text : Asm.Muted);
+                    Rectangle ic = Rectangle.Inflate(c, -Asm.S(4), -Asm.S(4));
+                    AsmIcons.Draw(g, AsmIcon.Close, ic, sel ? Color.White : Asm.Muted);
                 }
             }
+            using (var ln = new Pen(Asm.Border)) g.DrawLine(ln, 0, Height - 1, Width, Height - 1);
         }
 
         int HitTab(Point p)
@@ -652,8 +676,8 @@ namespace IproNvrTool
                 AsmTab t = tabs[i];
                 ContextMenuStrip m = Asm.Menu();
                 if (t.Detachable && AppSettings.Current.SeparateTab)
-                    Asm.Item(m, "Pisahkan ke jendela sendiri", delegate { if (TabDetach != null) TabDetach(t.Key); });
-                if (t.Closable) Asm.Item(m, "Tutup tab", delegate { if (TabClosed != null) TabClosed(t.Key); });
+                    Asm.Item(m, "Open in separate window", delegate { if (TabDetach != null) TabDetach(t.Key); });
+                if (t.Closable) Asm.Item(m, "Close tab", delegate { if (TabClosed != null) TabClosed(t.Key); });
                 if (m.Items.Count > 0)
                 {
                     Asm.StyleMenu(m);
@@ -718,38 +742,40 @@ namespace IproNvrTool
             PointF[] ar;
             if (Horizontal) ar = Collapsed ? new[] { new PointF(ax - sz, ay + sz / 2), new PointF(ax + sz, ay + sz / 2), new PointF(ax, ay - sz / 2) } : new[] { new PointF(ax - sz, ay - sz / 2), new PointF(ax + sz, ay - sz / 2), new PointF(ax, ay + sz / 2) };
             else ar = Collapsed ? new[] { new PointF(ax - sz / 2, ay - sz), new PointF(ax - sz / 2, ay + sz), new PointF(ax + sz / 2, ay) } : new[] { new PointF(ax + sz / 2, ay - sz), new PointF(ax + sz / 2, ay + sz), new PointF(ax - sz / 2, ay) };
-            using (var b = new SolidBrush(Color.FromArgb(5, 150, 105))) g.FillPolygon(b, ar);
+            using (var b = new SolidBrush(Asm.Accent)) g.FillPolygon(b, ar);
         }
     }
 
-    /// <summary>Kolom pencarian berbentuk pil: ikon kaca pembesar, teks bantuan "Search", tombol hapus.</summary>
+    /// <summary>Kolom pencarian gaya Smart Client: kotak bergaris tipis, teks bantuan miring, kaca pembesar / tombol hapus di kanan.</summary>
     public class PillSearch : Control
     {
         public readonly TextBox Box = new TextBox();
+        public string Hint = "Search...";
+        Font hintFont;
         public PillSearch()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
             Tag = "nostyle";
-            Height = Asm.S(43);
+            Height = Asm.S(40);
             Box.BorderStyle = BorderStyle.None;
-            Box.BackColor = Asm.Panel2;
+            Box.BackColor = Asm.Input;
             Box.ForeColor = Asm.Text;
-            Box.Font = Asm.F(12f, false);
-            Box.MaxLength = 16;
+            Box.Font = Asm.F(10f, false);
+            Box.MaxLength = 64;
             Box.Tag = "nostyle";
             Box.TextChanged += delegate { Invalidate(); };
             Box.GotFocus += delegate { Invalidate(); };
             Box.LostFocus += delegate { if (Box.Text.Length == 0) Box.Visible = false; Invalidate(); };
-            Box.Visible = false;       // saat kosong & tidak fokus: tampilkan teks bantuan "Search" (digambar di bawah)
+            Box.Visible = false;       // saat kosong & tidak fokus: tampilkan teks bantuan (digambar di bawah)
             Controls.Add(Box);
         }
 
-        Rectangle ClearRect { get { int s = Asm.S(26); return new Rectangle(Width - s - Asm.S(12), (Height - s) / 2, s, s); } }
+        Rectangle ClearRect { get { int s = Asm.S(24); return new Rectangle(Width - s - Asm.S(12), (Height - s) / 2, s, s); } }
 
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            int x = Asm.S(46), r = Asm.S(46);
+            int x = Asm.S(16), r = Asm.S(42);
             Box.Left = x;
             Box.Width = Math.Max(20, Width - x - r);
             Box.Top = (Height - Box.Height) / 2;
@@ -768,7 +794,7 @@ namespace IproNvrTool
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            Cursor = Box.Text.Length > 0 && ClearRect.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+            Cursor = Box.Text.Length > 0 && ClearRect.Contains(e.Location) ? Cursors.Hand : Cursors.IBeam;
             base.OnMouseMove(e);
         }
 
@@ -776,23 +802,55 @@ namespace IproNvrTool
         {
             Graphics g = e.Graphics;
             g.Clear(Asm.Panel);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle r = new Rectangle(Asm.S(1), Asm.S(3), Width - Asm.S(3), Height - Asm.S(6));
-            using (var gp = AsmUi.RoundRect(r, r.Height / 2))
-            {
-                using (var b = new SolidBrush(Asm.Panel2)) g.FillPath(b, gp);
-                using (var p = new Pen(Box.Focused ? Asm.Accent : Asm.Border, 1.5f)) g.DrawPath(p, gp);
-            }
-            int s = Asm.S(22);
-            AsmIcons.Draw(g, AsmIcon.Search, new Rectangle(Asm.S(14), (Height - s) / 2, s, s), Asm.Text);
+            Rectangle r = new Rectangle(Asm.S(10), Asm.S(5), Width - Asm.S(20), Height - Asm.S(10));
+            using (var b = new SolidBrush(Asm.Input)) g.FillRectangle(b, r);
+            using (var p = new Pen(Box.Focused ? Asm.Accent : Asm.BtnBorder)) g.DrawRectangle(p, r);
             if (!Box.Visible)
-                TextRenderer.DrawText(g, "Search", Asm.F(13f, true), new Rectangle(Box.Left, 0, Box.Width, Height), Color.FromArgb(125, 129, 144),
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            {
+                if (hintFont == null) hintFont = new Font(Asm.F(10f, false), FontStyle.Italic);
+                TextRenderer.DrawText(g, Hint, hintFont, new Rectangle(Box.Left, 0, Box.Width, Height), Asm.Muted,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            }
+            int s = Asm.S(18);
             if (Box.Text.Length > 0)
-                AsmIcons.Draw(g, AsmIcon.Close, new Rectangle(Width - Asm.S(34), (Height - Asm.S(16)) / 2, Asm.S(16), Asm.S(16)), Asm.Text);
+                AsmIcons.Draw(g, AsmIcon.Close, new Rectangle(Width - Asm.S(32), (Height - Asm.S(14)) / 2, Asm.S(14), Asm.S(14)), Asm.Text);
+            else
+                AsmIcons.Draw(g, AsmIcon.Search, new Rectangle(Width - Asm.S(34), (Height - s) / 2, s, s), Asm.Muted);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && hintFont != null) { hintFont.Dispose(); hintFont = null; }
+            base.Dispose(disposing);
         }
 
         public override string Text { get { return Box.Text; } set { Box.Text = value; if (value.Length > 0) Box.Visible = true; } }
+    }
+
+    /// <summary>Kotak pilih "Select view" di toolbar workspace: nama view di kiri, segitiga ke bawah di kanan.</summary>
+    public class ViewSelector : Control
+    {
+        bool hot;
+        public ViewSelector()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+            Cursor = Cursors.Hand;
+            Tag = "nostyle";
+            Size = new Size(Asm.S(300), Asm.S(30));
+        }
+        protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hot = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(hot ? Asm.BarHot : (Parent != null ? Parent.BackColor : Asm.ToolBar));
+            TextRenderer.DrawText(g, Text, Asm.F(10.5f, false), new Rectangle(Asm.S(8), 0, Math.Max(0, Width - Asm.S(36)), Height), Color.White,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            int cx = Width - Asm.S(16), cy = Height / 2, d = Math.Max(3, Asm.S(5));
+            using (var b = new SolidBrush(Color.White))
+                g.FillPolygon(b, new[] { new Point(cx - d, cy - d / 2), new Point(cx + d + 1, cy - d / 2), new Point(cx, cy + d / 2 + 1) });
+        }
     }
 
     /// <summary>Label teks tengah di bawah kelompok tombol (digambar sendiri agar tidak ikut redup saat panel dinonaktifkan).</summary>
@@ -830,8 +888,8 @@ namespace IproNvrTool
         }
     }
 
-    /// <summary>Panel fungsi ala ASM300: kolom pencarian, bar yang bisa dibuka (hanya satu terbuka).
-    /// Bar grup atas ditumpuk dari atas dengan isi di area tengah; bar grup bawah ditumpuk dari bawah dengan isi tepat di bawah bar-nya.</summary>
+    /// <summary>Panel kiri gaya Smart Client: kepala bagian (Views, Cameras, ...) bertumpuk dari atas dan beberapa bagian boleh terbuka
+    /// sekaligus. Bila ruangnya tidak cukup, bagian yang paling lama dibuka ditutup (bagian pertama dipertahankan karena berisi kotak cari).</summary>
     public class FunctionPanel : Panel
     {
         class Section
@@ -840,13 +898,16 @@ namespace IproNvrTool
             public string Title;
             public Control Content;
             public AccordionBar Bar;
-            public bool Top;
-            public int Height;
+            public int Height;       // tinggi isi yang dibutuhkan; 0 = lentur (mengisi sisa ruang)
+            public int Weight;       // bagian sisa ruang untuk isi lentur
+            public bool Visible = true;
+            public bool Open;
         }
 
         class AccordionBar : Control
         {
             public string Title = "";
+            public AsmIcon Icon = AsmIcon.None;
             public bool Open;
             public bool Match;
             bool hot;
@@ -854,7 +915,7 @@ namespace IproNvrTool
             public AccordionBar()
             {
                 SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
-                Height = Asm.S(37);
+                Height = HeaderHeight;
                 Cursor = Cursors.Hand;
                 Tag = "nostyle";
             }
@@ -865,27 +926,23 @@ namespace IproNvrTool
             protected override void OnPaint(PaintEventArgs e)
             {
                 Graphics g = e.Graphics;
-                g.Clear(Asm.Panel);
-                Rectangle r = new Rectangle(0, Asm.S(3), Width, Height - Asm.S(6));
-                using (var b = new SolidBrush(hot && !Open ? Asm.BarHot : Asm.Bar)) g.FillRectangle(b, r);
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                int s = Asm.S(14);
-                AsmIcons.Draw(g, Open ? AsmIcon.ChevronUp : AsmIcon.ChevronDown, new Rectangle(Asm.S(10), (Height - s) / 2, s, s), Asm.Text);
-                TextRenderer.DrawText(g, Title, Asm.F(14f, true), new Rectangle(Asm.S(40), 0, Width - Asm.S(44), Height),
-                    Match ? Asm.Warn : Asm.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                if (Width <= 0 || Height <= 0) return;
+                using (var b = new LinearGradientBrush(new Rectangle(0, 0, Width, Height), hot ? Asm.BarHot : Asm.Header, Asm.HeaderEnd, 90f))
+                    g.FillRectangle(b, ClientRectangle);
+                using (var p = new Pen(Asm.ViewBorder)) g.DrawLine(p, 0, Height - 1, Width, Height - 1);
+                int s = Asm.S(18);
+                if (Icon != AsmIcon.None) AsmIcons.Draw(g, Icon, new Rectangle(Asm.S(12), (Height - s) / 2, s, s), Asm.Text);
+                int c = Asm.S(14);
+                AsmIcons.Draw(g, Open ? AsmIcon.ChevronUp : AsmIcon.ChevronDown, new Rectangle(Width - Asm.S(28), (Height - c) / 2, c, c), Color.White);
+                TextRenderer.DrawText(g, Title, Asm.F(11f, false), new Rectangle(Asm.S(42), 0, Math.Max(0, Width - Asm.S(74)), Height),
+                    Match ? Asm.Warn : Color.White, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             }
         }
 
-        /// <summary>Area penampung yang menata bar & isi secara manual (tidak bergantung pada urutan Dock).</summary>
+        /// <summary>Area penampung yang menata kepala & isi secara manual (tidak bergantung pada urutan Dock).</summary>
         class Host : Panel
         {
             public FunctionPanel Owner;
-            protected override void OnPaint(PaintEventArgs e)
-            {
-                base.OnPaint(e);
-                if (Owner != null && Owner.splitY >= 0)
-                    using (var b = new SolidBrush(Color.FromArgb(160, 160, 160))) e.Graphics.FillRectangle(b, 0, Owner.splitY, Width, Asm.S(2));
-            }
             protected override void OnLayout(LayoutEventArgs e)
             {
                 base.OnLayout(e);
@@ -894,21 +951,25 @@ namespace IproNvrTool
         }
 
         readonly List<Section> sections = new List<Section>();
+        readonly List<Section> recent = new List<Section>();   // urutan dibuka: paling lama di depan
         readonly Host host = new Host();
         readonly PillSearch searchRow = new PillSearch();
-        string openKey = "";
+        bool searchWanted = true;
         bool suppressSearch;
 
         public event Action<string> SearchTextChanged;
         public event Action<string> SectionOpened;
 
+        public static int HeaderHeight { get { return Asm.S(36); } }
+        static int FlexMin { get { return Asm.S(150); } }
+
         public FunctionPanel()
         {
             Tag = "nostyle";
             BackColor = Asm.Panel;
-            Width = Asm.S(374);
+            Width = Asm.S(386);
 
-            searchRow.Dock = DockStyle.Top;
+            searchRow.Hint = "Search views and cameras...";
             searchRow.Box.TextChanged += delegate
             {
                 if (!suppressSearch && SearchTextChanged != null) SearchTextChanged(searchRow.Box.Text.Trim());
@@ -916,64 +977,86 @@ namespace IproNvrTool
 
             host.Owner = this;
             host.Dock = DockStyle.Fill;
-            host.BackColor = Asm.Bg;
+            host.BackColor = Asm.Panel;
             host.Tag = "nostyle";
+            host.Controls.Add(searchRow);
 
             Controls.Add(host);
-            Controls.Add(searchRow);
+        }
+
+        public string SearchHint
+        {
+            get { return searchRow.Hint; }
+            set { searchRow.Hint = value; searchRow.Invalidate(); }
+        }
+
+        Section FirstShown()
+        {
+            return sections.Find(delegate(Section s) { return s.Visible; });
+        }
+
+        int MinHeight(Section s)
+        {
+            int h = s.Height > 0 ? s.Height : FlexMin;
+            if (searchWanted && s == FirstShown()) h += searchRow.Height;
+            return h;
         }
 
         void DoLayout(Host h)
         {
             int w = h.ClientSize.Width, H = h.ClientSize.Height;
-            int barH = Asm.S(37);
-            int y = 0;
-            // grup atas: bar ditumpuk dari atas
-            foreach (Section s in sections)
+            int barH = HeaderHeight;
+            Section first = FirstShown();
+            var open = sections.FindAll(delegate(Section s) { return s.Visible && s.Open; });
+            int avail = Math.Max(0, H - sections.FindAll(delegate(Section s) { return s.Visible; }).Count * barH);
+
+            var size = new Dictionary<Section, int>();
+            int need = 0, weight = 0;
+            foreach (Section s in open) { need += MinHeight(s); if (s.Height == 0) weight += s.Weight; }
+            if (need <= avail)
             {
-                if (!s.Top) continue;
-                s.Bar.SetBounds(0, y, w, barH);
-                y += barH;
-            }
-            var bot = sections.FindAll(delegate(Section s) { return !s.Top; });
-            Section op = bot.Find(delegate(Section s) { return s.Key == openKey; });
-            splitY = -1;
-            int by;
-            if (op != null)
-            {
-                // bagian bawah yang terbuka: ditaruh tepat di bawah ruang kosong + garis pemisah (seperti ASM300); bar lain menempel di dasar
-                int gap = Asm.S(31);
-                splitY = y + gap;
-                int oy = splitY + Asm.S(6);
-                int others = bot.Count - 1;
-                int openH = Math.Max(Asm.S(120), H - oy - barH - others * barH - Asm.S(3));
-                op.Bar.SetBounds(0, oy, w, barH);
-                op.Content.SetBounds(0, oy + barH, w, openH);
-                by = H - others * barH;
-                foreach (Section s in bot) { if (s == op) continue; s.Bar.SetBounds(0, by, w, barH); by += barH; }
+                int extra = avail - need;
+                foreach (Section s in open) size[s] = MinHeight(s) + (s.Height == 0 && weight > 0 ? extra * s.Weight / weight : 0);
             }
             else
             {
-                by = H - bot.Count * barH;
-                foreach (Section s in bot) { s.Bar.SetBounds(0, by, w, barH); by += barH; }
-                // isi grup atas yang terbuka mengisi sisa tengah
-                foreach (Section s in sections)
+                // tidak muat (jendela kecil): yang terakhir dibuka didahulukan
+                int left = avail;
+                for (int i = recent.Count - 1; i >= 0; i--)
                 {
-                    if (!s.Top || s.Key != openKey) continue;
-                    s.Content.SetBounds(0, y, w, Math.Max(0, H - bot.Count * barH - y));
+                    Section s = recent[i];
+                    if (!open.Contains(s)) continue;
+                    size[s] = Math.Min(left, MinHeight(s));
+                    left -= size[s];
                 }
+            }
+
+            bool showSearch = searchWanted && first != null && first.Open;
+            searchRow.Visible = showSearch;
+            int y = 0;
+            foreach (Section s in sections)
+            {
+                if (!s.Visible) continue;
+                s.Bar.SetBounds(0, y, w, barH);
+                y += barH;
+                if (!s.Open) continue;
+                int ch = size.ContainsKey(s) ? size[s] : 0;
+                if (showSearch && s == first)
+                {
+                    int sh = Math.Min(searchRow.Height, ch);
+                    searchRow.SetBounds(0, y, w, searchRow.Height);
+                    y += sh; ch -= sh;
+                }
+                s.Content.SetBounds(0, y, w, Math.Max(0, ch));
+                y += Math.Max(0, ch);
             }
             h.Invalidate();
         }
 
-        int splitY = -1;
-
-        public string OpenKey { get { return openKey; } }
-
         public bool SearchVisible
         {
-            get { return searchRow.Visible; }
-            set { searchRow.Visible = value; }
+            get { return searchWanted; }
+            set { searchWanted = value; host.PerformLayout(); }
         }
 
         public void ClearSearch()
@@ -985,21 +1068,24 @@ namespace IproNvrTool
             Invalidate(true);
         }
 
-        public void AddSection(string key, string title, Control content, bool atTop)
+        public void AddSection(string key, string title, AsmIcon icon, Control content)
         {
-            AddSection(key, title, content, atTop, 300);
+            AddSection(key, title, icon, content, 0, 1);
         }
 
-        public void AddSection(string key, string title, Control content, bool atTop, int heightPx)
+        /// <param name="heightPx">Tinggi isi yang dibutuhkan (piksel dasar); 0 = lentur.</param>
+        /// <param name="weight">Bagian sisa ruang untuk isi lentur.</param>
+        public void AddSection(string key, string title, AsmIcon icon, Control content, int heightPx, int weight)
         {
             var s = new Section();
             s.Key = key;
             s.Title = title;
             s.Content = content;
-            s.Top = atTop;
-            s.Height = Asm.S(heightPx);
+            s.Height = heightPx > 0 ? Asm.S(heightPx) : 0;
+            s.Weight = weight;
             s.Bar = new AccordionBar();
             s.Bar.Title = title;
+            s.Bar.Icon = icon;
             string k = key;
             s.Bar.Click += delegate { Toggle(k); };
             content.Dock = DockStyle.None;
@@ -1022,24 +1108,82 @@ namespace IproNvrTool
             return s == null ? null : s.Content;
         }
 
+        public bool IsOpen(string key)
+        {
+            Section s = Find(key);
+            return s != null && s.Visible && s.Open;
+        }
+
+        public bool IsShown(string key)
+        {
+            Section s = Find(key);
+            return s != null && s.Visible;
+        }
+
         public void Toggle(string key)
         {
-            if (openKey == key) Open("");
+            if (IsOpen(key)) Close(key);
             else Open(key);
         }
 
+        void Apply(Section s)
+        {
+            bool o = s.Visible && s.Open;
+            s.Bar.Visible = s.Visible;
+            s.Bar.Open = o;
+            s.Bar.Invalidate();
+            s.Content.Visible = o;
+        }
+
+        public void Close(string key)
+        {
+            Section s = Find(key);
+            if (s == null) return;
+            s.Open = false;
+            recent.Remove(s);
+            Apply(s);
+            host.PerformLayout();
+        }
+
+        /// <summary>Tampilkan dan buka bagian ini; bagian lain tetap terbuka selama masih muat.</summary>
         public void Open(string key)
         {
-            openKey = key;
-            foreach (Section s in sections)
+            Section t = Find(key);
+            if (t == null) return;
+            t.Visible = true;
+            t.Open = true;
+            recent.Remove(t);
+            recent.Add(t);
+            Apply(t);
+            int H = host.ClientSize.Height;
+            if (H > 0)
             {
-                bool o = s.Key == key;
-                s.Bar.Open = o;
-                s.Bar.Invalidate();
-                s.Content.Visible = o;
+                Section first = FirstShown();
+                while (true)
+                {
+                    int need = sections.FindAll(delegate(Section s) { return s.Visible; }).Count * HeaderHeight;
+                    foreach (Section s in sections) if (s.Visible && s.Open) need += MinHeight(s);
+                    if (need <= H) break;
+                    Section old = recent.Find(delegate(Section s) { return s != t && s != first && s.Open && s.Visible; });
+                    if (old == null) break;
+                    old.Open = false;
+                    recent.Remove(old);
+                    Apply(old);
+                }
             }
             host.PerformLayout();
-            if (SectionOpened != null && key.Length > 0) SectionOpened(key);
+            if (SectionOpened != null) SectionOpened(key);
+        }
+
+        /// <summary>Sembunyikan / tampilkan satu bagian beserta kepalanya (mis. Export hanya di tab Playback).</summary>
+        public void SetShown(string key, bool shown)
+        {
+            Section s = Find(key);
+            if (s == null || s.Visible == shown) return;
+            s.Visible = shown;
+            if (!shown) { s.Open = false; recent.Remove(s); }
+            Apply(s);
+            host.PerformLayout();
         }
 
         public void MarkMatch(string key, bool match)

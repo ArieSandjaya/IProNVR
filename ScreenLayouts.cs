@@ -99,7 +99,7 @@ namespace IproNvrTool
             using (Graphics g = Graphics.FromImage(bmp))
             {
                 g.Clear(Asm.Panel2);
-                using (var pen = new Pen(Color.FromArgb(52, 211, 153)))
+                using (var pen = new Pen(Color.FromArgb(190, 190, 190)))
                 {
                     float cw = (w - 2f) / Cols, ch = (h - 2f) / Rows;
                     foreach (Rectangle c in Cells)

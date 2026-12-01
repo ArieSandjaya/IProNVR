@@ -17,8 +17,8 @@ namespace IproNvrTool
 
         public ModeButtons(int height, Action toPlayback, Action toLive, bool compact = false)
         {
-            Playback = Make("PLAYBACK", compact ? 66 : 92, height, "Playback (mulai 5 menit lalu)", delegate { if (!playback) toPlayback(); });
-            Live = Make("LIVE", compact ? 40 : 62, height, "Kembali ke live", delegate { if (playback) toLive(); });
+            Playback = Make("PLAYBACK", compact ? 66 : 92, height, "Playback (starts 5 minutes ago)", delegate { if (!playback) toPlayback(); });
+            Live = Make("LIVE", compact ? 40 : 62, height, "Back to live", delegate { if (playback) toLive(); });
             if (compact) { Playback.Font = Live.Font = Asm.F(7.5f, true); Playback.IconPad = Live.IconPad = Asm.S(2); }
             Playback.Margin = new Padding(Asm.S(8), 0, 0, 0);
             Live.Margin = new Padding(Asm.S(1), 0, 0, 0);
@@ -53,7 +53,7 @@ namespace IproNvrTool
         static readonly int[] Spans = { 60, 300, 600, 1800, 3600, 10800, 21600, 43200, 86400 };   // detik yang terlihat
         static readonly int[] TickMajor = { 10, 60, 120, 300, 600, 1800, 3600, 7200, 14400 };     // jarak label (detik)
         static readonly int[] TickMinor = { 2, 10, 30, 60, 120, 300, 600, 1800, 3600 };
-        static readonly string[] SpanText = { "1 menit", "5 menit", "10 menit", "30 menit", "1 jam", "3 jam", "6 jam", "12 jam", "24 jam" };
+        static readonly string[] SpanText = { "1 minute", "5 minutes", "10 minutes", "30 minutes", "1 hour", "3 hours", "6 hours", "12 hours", "24 hours" };
         static readonly double[] SpeedValues = { 0.25, 0.5, 1, 2, 4, 8, 16 };
         static readonly Color SelColor = Color.FromArgb(250, 204, 21);
 
@@ -115,7 +115,7 @@ namespace IproNvrTool
             Asm.Item(menu, "Go to date/time...", delegate { GoTo(); });
             Asm.Item(menu, "Set range start here", delegate { SetSel(true); });
             Asm.Item(menu, "Set range end here", delegate { SetSel(false); });
-            Asm.Item(menu, "Download selected range...", delegate { DoExport(); });
+            Asm.Item(menu, "Export selected range...", delegate { DoExport(); });
             Asm.Item(menu, "Clear range", delegate { ClearSel(); });
             Asm.StyleMenu(menu);
             speedMenu = Asm.Menu();
@@ -213,18 +213,18 @@ namespace IproNvrTool
             if (!playback) return l;
 
             int y = Asm.S(4), h2 = Asm.S(27), w = Asm.S(30), gap = Asm.S(4);
-            add("sel", new Rectangle(Asm.S(8), y, w, h2), "Pilih rentang waktu di garis waktu", delegate { ToggleSel(); });
-            add("seldlg", new Rectangle(Asm.S(8) + w + gap, y, w, h2), "Isi waktu awal dan akhir rentang", delegate { SelDialog(); });
+            add("sel", new Rectangle(Asm.S(8), y, w, h2), "Select a time range on the timeline", delegate { ToggleSel(); });
+            add("seldlg", new Rectangle(Asm.S(8) + w + gap, y, w, h2), "Set the start and end time of the range", delegate { SelDialog(); });
             int leftEnd = Asm.S(8) + 2 * (w + gap);
             if (selA.HasValue && selB.HasValue)
             {
-                add("dl", new Rectangle(leftEnd, y, Asm.S(88), h2), "Download rentang terpilih", delegate { DoExport(); });
-                add("clear", new Rectangle(leftEnd + Asm.S(88) + gap, y, w, h2), "Hapus rentang", delegate { ClearSel(); });
+                add("dl", new Rectangle(leftEnd, y, Asm.S(88), h2), "Export the selected range", delegate { DoExport(); });
+                add("clear", new Rectangle(leftEnd + Asm.S(88) + gap, y, w, h2), "Clear the range", delegate { ClearSel(); });
                 leftEnd += Asm.S(88) + w + 2 * gap;
             }
             string[] ids = { "skipb", "rew", "prevf", "rev", "pause", "play", "nextf", "ff", "skipf" };
-            string[] captions = { "Mundur sebesar SKIP TIME", "Fast reverse (tekan lagi = lebih cepat)", "Frame sebelumnya", "Putar mundur", "Pause",
-                             "Putar maju", "Frame berikutnya", "Fast forward (tekan lagi = lebih cepat)", "Maju sebesar SKIP TIME" };
+            string[] captions = { "Back by SKIP TIME", "Fast reverse (press again = faster)", "Previous image", "Play backward", "Pause",
+                             "Play forward", "Next image", "Fast forward (press again = faster)", "Forward by SKIP TIME" };
             // jendela sempit: tombol putar dikecilkan agar tombol kecepatan tetap terlihat
             int speedW = Asm.S(76), margin = Asm.S(8);
             int room = Width - leftEnd - speedW - 3 * margin;
@@ -237,11 +237,11 @@ namespace IproNvrTool
                 add(ids[i], new Rectangle(x + i * (pw + gap), y, pw, h2), captions[i], delegate { Action<PbCommand> a = Command; if (a != null) a(c); });
             }
             Rectangle sp = new Rectangle(Math.Max(x + total + margin, Width - speedW - margin), y, speedW, h2);
-            add("speed", sp, "Kecepatan putar (0.25x - 16x)", delegate { ShowSpeedMenu(sp); });
-            add("time", TimeBox, "Pergi ke tanggal / jam", delegate { GoTo(); });
+            add("speed", sp, "Playback speed (0.25x - 16x)", delegate { ShowSpeedMenu(sp); });
+            add("time", TimeBox, "Go to date / time", delegate { GoTo(); });
             Rectangle z = ZoomTrack;
-            add("zout", new Rectangle(z.Left - Asm.S(24), z.Top, Asm.S(22), Asm.S(24)), "Perkecil (rentang lebih panjang)", delegate { SetSpan(spanIdx + 1); });
-            add("zin", new Rectangle(z.Right + Asm.S(2), z.Top, Asm.S(22), Asm.S(24)), "Perbesar (rentang lebih pendek)", delegate { SetSpan(spanIdx - 1); });
+            add("zout", new Rectangle(z.Left - Asm.S(24), z.Top, Asm.S(22), Asm.S(24)), "Zoom out (longer time span)", delegate { SetSpan(spanIdx + 1); });
+            add("zin", new Rectangle(z.Right + Asm.S(2), z.Top, Asm.S(22), Asm.S(24)), "Zoom in (shorter time span)", delegate { SetSpan(spanIdx - 1); });
             return l;
         }
 
@@ -393,7 +393,7 @@ namespace IproNvrTool
                     g.FillRectangle(b, x1, tr.Top + Asm.S(2), Math.Max(1, x2 - x1), tr.Height - Asm.S(4));
                 }
             if (spans.Count == 0 && rec.Error.Length > 0)
-                TextRenderer.DrawText(g, "Daftar rekaman gagal: " + rec.Error, Asm.F(8.5f, false), new Rectangle(Width / 2 + Asm.S(8), tr.Top, Width / 2 - Asm.S(12), tr.Height),
+                TextRenderer.DrawText(g, "Recording list failed: " + rec.Error, Asm.F(8.5f, false), new Rectangle(Width / 2 + Asm.S(8), tr.Top, Width / 2 - Asm.S(12), tr.Height),
                     Asm.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
 
             // waktu yang belum terjadi
@@ -448,7 +448,7 @@ namespace IproNvrTool
             using (var gp = Asm.RoundRect(box, Asm.S(4)))
             using (var b = new SolidBrush(moving ? Asm.Accent : (hotId == "time" ? Color.White : Color.FromArgb(235, 240, 237)))) g.FillPath(b, gp);
             g.SmoothingMode = SmoothingMode.Default;
-            string txt = pos.HasValue || moving ? Asm.FormatTime(c) : "menunggu data...";
+            string txt = pos.HasValue || moving ? Asm.FormatTime(c) : "waiting for data...";
             TextRenderer.DrawText(g, txt, Asm.F(10f, true), box, Asm.Bg,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
@@ -469,7 +469,7 @@ namespace IproNvrTool
             {
                 DateTime a = selA.Value < selB.Value ? selA.Value : selB.Value, b = selA.Value < selB.Value ? selB.Value : selA.Value;
                 TimeSpan d = b - a;
-                string s = "Rentang " + a.ToString("HH:mm:ss") + " - " + b.ToString("HH:mm:ss") + "  (" + (int)d.TotalHours + ":" + d.Minutes.ToString("00") + ":" + d.Seconds.ToString("00") + ")";
+                string s = "Range " + a.ToString("HH:mm:ss") + " - " + b.ToString("HH:mm:ss") + "  (" + (int)d.TotalHours + ":" + d.Minutes.ToString("00") + ":" + d.Seconds.ToString("00") + ")";
                 TextRenderer.DrawText(g, s, Asm.F(9f, false), new Rectangle(Asm.S(8), z.Top, Math.Max(0, spanRect.Left - Asm.S(16)), Asm.S(24)), SelColor,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             }
@@ -502,7 +502,7 @@ namespace IproNvrTool
                 case "speed": DrawLabel(g, mode == "FF" || mode == "REW" ? "STEP " + step : SpeedText(speed) + "  ▾", r, fg); break;
                 case "sel": DrawLabel(g, "[■]", r, fg); break;
                 case "seldlg": DrawLabel(g, "[…]", r, fg); break;
-                case "dl": DrawLabel(g, "Download", r, fg); break;
+                case "dl": DrawLabel(g, "Export", r, fg); break;
                 case "clear": AsmIcons.Draw(g, AsmIcon.Close, icon, fg); break;
                 case "zout": AsmIcons.Draw(g, AsmIcon.Minus, new Rectangle(r.X + 2, r.Y + 3, r.Width - 4, r.Height - 6), fg); break;
                 case "zin": AsmIcons.Draw(g, AsmIcon.Plus, new Rectangle(r.X + 2, r.Y + 3, r.Width - 4, r.Height - 6), fg); break;

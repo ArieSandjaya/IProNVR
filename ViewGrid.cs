@@ -1392,52 +1392,52 @@ namespace IproNvrTool
             ViewCell cell = c;
             bool has = cell.HasCamera;
             ToolStripMenuItem it;
-            it = Asm.Item(menu, "Still picture", delegate
+            it = Asm.Item(menu, "Snapshot", delegate
             {
                 string p = Stills.Save(cell.CurrentImage, Dir.Title(cell.NvrId, cell.Channel));
-                if (p != null) MessageBox.Show("Gambar disimpan:\n" + p, "Still picture");
+                if (p != null) MessageBox.Show("Image saved:\n" + p, "Snapshot");
             });
             it.Enabled = has && cell.CurrentImage != null && AsmApp.Can(Perm.StillPrint);
             it = Asm.Item(menu, "Print", delegate { Stills.Print(cell.CurrentImage, Dir.Title(cell.NvrId, cell.Channel)); });
             it.Enabled = has && cell.CurrentImage != null && AsmApp.Can(Perm.StillPrint);
             if (PlaybackRequested != null && !playbackMode)
             {
-                it = Asm.Item(menu, "Playback (5 menit lalu)", delegate { if (PlaybackRequested != null) PlaybackRequested(cell.Ref); });
+                it = Asm.Item(menu, "Playback (5 minutes ago)", delegate { if (PlaybackRequested != null) PlaybackRequested(cell.Ref); });
                 it.Enabled = has && AsmApp.Can(Perm.Playback);
             }
             if (QuickDownloadRequested != null)
             {
-                it = Asm.Item(menu, "Quick download", delegate { QuickDownloadRequested(cell.Ref); });
+                it = Asm.Item(menu, "Quick export", delegate { QuickDownloadRequested(cell.Ref); });
                 it.Enabled = has && AsmApp.Can(Perm.Download);
             }
             menu.Items.Add(new ToolStripSeparator());
-            it = Asm.Item(menu, maximized >= 0 ? "Kembalikan ukuran" : "Perbesar area", delegate { OnCellDouble(cell); });
+            it = Asm.Item(menu, maximized >= 0 ? "Restore view item" : "Maximize view item", delegate { OnCellDouble(cell); });
             it.Enabled = has && (layout.Count > 1);
             if (has)
             {
                 ToolStripMenuItem fe = new ToolStripMenuItem("Fisheye");
-                string[] names = { "Off (gambar bulat)", "Panorama", "Quad (4 sudut)", "PTZ virtual (geser mouse, roda = zoom)", "Panorama ganda (atas diputar 180\u00B0)" };
+                string[] names = { "Off (round image)", "Panorama", "Quad (4 corners)", "Virtual PTZ (drag, wheel = zoom)", "Double panorama (top rotated 180\u00B0)" };
                 for (int k = 0; k < 5; k++)
                 {
                     FishMode fm = (FishMode)k;
                     ToolStripMenuItem sub = Asm.Sub(fe, names[k], delegate { cell.SetFishMode(fm); });
                     sub.Checked = cell.FMode == fm && (fm == FishMode.Dual || !(cell.Fish != null && cell.Fish.CamStream));
                 }
-                if (cell.RawRotatable) Asm.Sub(fe, "Reset putaran gambar bulat", delegate { cell.ResetRawRotation(); });
+                if (cell.RawRotatable) Asm.Sub(fe, "Reset round image rotation", delegate { cell.ResetRawRotation(); });
                 fe.DropDownItems.Add(new ToolStripSeparator());
-                Asm.Sub(fe, "Kalibrasi lensa & sumber stream...", delegate
+                Asm.Sub(fe, "Lens calibration and stream source...", delegate
                 {
                     using (var d = new FisheyeDialog(cell)) d.ShowDialog(FindForm());
                 });
                 menu.Items.Add(fe);
                 Asm.StyleMenu(menu);
             }
-            it = Asm.Item(menu, "No image display", delegate { Unassign(cell.Index); });
+            it = Asm.Item(menu, "Remove camera", delegate { Unassign(cell.Index); });
             it.Enabled = has;
             if (AllowRegisterLayout)
             {
                 menu.Items.Add(new ToolStripSeparator());
-                Asm.Item(menu, "Register layout to group...", delegate { if (RegisterLayoutRequested != null) RegisterLayoutRequested(); });
+                Asm.Item(menu, "Save view...", delegate { if (RegisterLayoutRequested != null) RegisterLayoutRequested(); });
             }
         }
 

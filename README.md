@@ -1,22 +1,24 @@
-# i-PRO NVR Tool - tampilan bergaya ASM300
+# i-PRO NVR Tool - tampilan bergaya XProtect Smart Client
 
-Aplikasi WinForms (.NET Framework 4.8) untuk NVR i-PRO lewat CGI. Mulai versi ini tampilan utamanya meniru
-**i-PRO ASM300 v7.80**: buka aplikasi, pilih kamera/group, gambar langsung tampil.
+Aplikasi WinForms (.NET Framework 4.8) untuk NVR i-PRO lewat CGI (juga Dahua dan Hikvision). Tampilan utamanya
+sedang diubah bertahap mengikuti **Milestone XProtect Smart Client**: buka aplikasi, pilih view atau kamera, gambar langsung tampil.
 Tampilan lama (tab Koneksi/Live/Playback/Info/Download) tetap ada: jalankan `IproNvrTool.exe --classic`
-atau menu ≡ > "Tampilan klasik".
+atau menu More > "Classic tools".
 
 ## Struktur jendela
-- **Bar judul**: ikon Live / Map / Search / Setting, tab jendela (klik kanan atau seret tab ke bawah = pisah jadi jendela), menu ≡.
-- **Operation window** (tab utama)
-  - Function panel kiri: Device (pohon folder/NVR, seret kamera ke area), Group, Sequence; bawah: Quick playback, Download, Alarm log, Device error log, Network error log; kolom cari.
-  - Toolbar: pola layar (1, 2A/B, 3A-C, 4, 4A-E, 5, 6, 6A, 7, 7A, 9, 10, 13, 16, 25, 36, 49, 64), 5 ikon pintasan, layar penuh, still picture, print, kosongkan.
-  - Area gambar: seret kamera dari pohon, tukar kamera antar area dengan seret, klik ganda = perbesar, klik kanan = Still picture / Print / Quick download / No image display / Register layout to group.
+- **Baris judul**: nama aplikasi, tanggal/jam, tombol jendela.
+- **Baris tab**: Live, Playback, Sequence Explorer, Map; tab tambahan Setup dan Window 1-4 (jendela live tambahan). Di kanan: Help, Log out, More. Klik kanan atau seret tab Sequence Explorer / Map / tambahan ke bawah = pisah jadi jendela.
+- **Live dan Playback** (satu tampilan yang sama)
+  - Toolbar workspace: tutup/buka panel kiri, Select view, muat ulang view, pola layar (1, 2A/B, 3A-C, 4, 4A-E, 5, 6, 6A, 7, 7A, 9, 10, 13, 16, 25, 36, 49, 64), snapshot, print, kosongkan, Setup, layar penuh.
+  - Panel kiri: Views (klik sekali = buka) dengan kotak cari, Cameras (pohon folder/NVR, seret kamera ke area); di tab Playback juga Quick playback dan Export; Alarms, Device errors, Network errors. Beberapa bagian boleh terbuka sekaligus.
+  - Tab Playback memutar kamera di view mulai 5 menit lalu. Ganti view di tab Playback tetap memutar pada waktu yang sama. View kosong menunggu kamera ditambahkan.
+  - Area gambar: seret kamera dari pohon, tukar kamera antar area dengan seret, klik ganda = perbesar, klik kanan = Snapshot / Print / Quick export / Remove camera / Save view.
   - Status bar: waktu, SEQ, langkah FF/REW, LIVE/PLAY, ERR, ALM.
-  - Operation panel: tab **Camera** (PTZ pad, zoom, focus, brightness/iris, click-to-center, preset 1-256, AUX1-8) dan tab **HDD** (playback: mundur/maju/pause/frame/FF/REW/stop, skip waktu, Go ke waktu, kembali ke Live, Quick DL).
-- **Live window** (hingga 4): area gambar live + Group / Sequence / Device.
-- **Map window**: daftar map, ikon kamera (warna status), ikon pindah-map, menu klik kanan (Live, Playback, AUX1-8).
-- **Search window**: Thumbnail search (gambar diam per interval, klik ganda = putar) dan Recording info (HDD).
-- **Setup window**: System, Device setting (daftar NVR & kamera, koneksi/ffmpeg/GPU), User mng. (user, level, hak akses), Folder, Group, Sequence, Default screen, Map (editor), Event, Maintenance.
+  - Panel bawah (sementara): tab **Camera** (PTZ pad, zoom, focus, brightness/iris, click-to-center, preset 1-256, AUX1-8) dan tab **HDD** (playback: mundur/maju/pause/frame/FF/REW/stop, skip waktu, Go ke waktu, kembali ke Live, Quick DL).
+- **Window 1-4** (More > New live window): area gambar live + Views / Cameras.
+- **Map**: daftar map, ikon kamera (warna status), ikon pindah-map, menu klik kanan (Live, Playback, AUX1-8).
+- **Sequence Explorer**: Thumbnail search (gambar diam per interval, klik ganda = putar) dan Recording info (HDD).
+- **Setup**: System, Device setting (daftar NVR & kamera, koneksi/ffmpeg/GPU), User mng. (user, level, hak akses), Folder, Group (view), Sequence, Default screen, Map (editor), Event, Maintenance.
 - Notifikasi popup + buzzer saat alarm/error, auto logout, login opsional (aktifkan di Setup > System setelah membuat admin).
 
 ## Catatan teknis

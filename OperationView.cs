@@ -6,21 +6,25 @@ using System.Windows.Forms;
 
 namespace IproNvrTool
 {
-    /// <summary>Operation window ala ASM300: function panel di kiri, toolbar, area gambar, status bar, dan operation panel (tab Camera / HDD).</summary>
+    /// <summary>Tampilan Live / Playback gaya Smart Client: toolbar workspace di atas, panel Views/Cameras di kiri, area gambar,
+    /// status bar, dan panel bawah (Camera / HDD). Tab Live dan Playback di jendela utama memakai tampilan yang sama ini.</summary>
     public class OperationView : UserControl
     {
         // panel
         readonly FunctionPanel fp = new FunctionPanel();
-        readonly CollapseHandle hLeft = new CollapseHandle(false);
         readonly CollapseHandle hBottom = new CollapseHandle(true);
         readonly Panel center = new Panel();
         readonly Panel toolbar = new Panel();
+        readonly Panel leftCell = new Panel();                     // di atas panel kiri: tombol tutup/buka panel
         readonly FlowLayoutPanel toolFlow = new FlowLayoutPanel();
+        readonly FlowLayoutPanel rightFlow = new FlowLayoutPanel();
+        AsmButton btnCollapse, btnReload, btnLayout, btnSetup, btnFull;
+        readonly ViewSelector viewSelect = new ViewSelector();
+        GroupRec currentView;
         readonly Panel statusBar = new Panel();
         readonly Label lblLoad = new Label();
         readonly Panel opPanel = new Panel();
         readonly Scrubber scrub = new Scrubber();   // bar playback: hanya tampil saat playback
-        ModeButtons modeButtons;
         public readonly ViewGrid Grid = new ViewGrid();
 
         // isi function panel
@@ -64,6 +68,13 @@ namespace IproNvrTool
 
         // playback
         readonly Dictionary<long, PlaybackEngine> engines = new Dictionary<long, PlaybackEngine>();
+        bool playbackTab;            // tab Playback terpilih (bisa belum memutar bila view masih kosong)
+        bool autoPlayQueued;
+        DateTime? resumeUtc;         // posisi terakhir, dipakai saat view diganti di tab Playback
+
+        public bool PlaybackTab { get { return playbackTab; } }
+        /// <summary>Tab Live/Playback perlu disorot ulang.</summary>
+        public event Action TabModeChanged;
 
         // sequence
         SeqRec seq;
@@ -110,17 +121,14 @@ namespace IproNvrTool
         void BuildLayout()
         {
             fp.Dock = DockStyle.Left;
-            hLeft.Dock = DockStyle.Left;
-            hLeft.Click += delegate { ToggleLeft(); };
-            hLeft.Visible = AppSettings.Current.PanelHandle;
 
             center.Dock = DockStyle.Fill;
             center.BackColor = Asm.Bg;
             center.Tag = "nostyle";
 
             toolbar.Dock = DockStyle.Top;
-            toolbar.Height = Asm.S(37);
-            toolbar.BackColor = Asm.Panel;
+            toolbar.Height = Asm.S(46);
+            toolbar.BackColor = Asm.ToolBar;
             toolbar.Tag = "nostyle";
             statusBar.Dock = DockStyle.Bottom;
             statusBar.Height = Asm.S(26);
@@ -143,29 +151,34 @@ namespace IproNvrTool
             {
                 CamRef r = SelectedRef();
                 if (r == null) { MessageBox.Show("Select the picture area that contains the camera first."); return; }
-                fp.Open("dl");
+                ShowSection("dl");
                 dlPanel.Range(r, a, b);
             };
             center.Controls.Add(scrub);
             center.Controls.Add(hBottom);
             center.Controls.Add(opPanel);
             center.Controls.Add(statusBar);
-            var info = new InfoStrip(delegate { return Grid.Selected; });
-            info.Dock = DockStyle.Top;
-            center.Controls.Add(info);
-            Grid.SelectionChanged += delegate { info.Invalidate(); };
-            center.Controls.Add(toolbar);
 
             Controls.Add(center);
-            Controls.Add(hLeft);
             Controls.Add(fp);
+            Controls.Add(toolbar);           // ditambah terakhir: selebar jendela, di atas panel kiri
         }
 
         void ToggleLeft()
         {
             fp.Visible = !fp.Visible;
-            hLeft.Collapsed = !fp.Visible;
-            hLeft.Invalidate();
+            FitLeftCell();
+        }
+
+        void FitLeftCell()
+        {
+            if (btnCollapse == null) return;
+            bool handle = AppSettings.Current.PanelHandle;
+            btnCollapse.Icon = fp.Visible ? AsmIcon.ChevronLeft : AsmIcon.ChevronRight;
+            btnCollapse.Visible = handle || !fp.Visible;
+            btnCollapse.Invalidate();
+            leftCell.Width = fp.Visible ? fp.Width : (btnCollapse.Visible ? Asm.S(46) : 0);
+            leftCell.Invalidate();
         }
 
         void BuildFunctionPanel()
@@ -189,14 +202,17 @@ namespace IproNvrTool
             devLog.EntryActivated += delegate(LogEntry e) { OpenLogEntry(e, false); };
             netLog.EntryActivated += delegate(LogEntry e) { OpenLogEntry(e, false); };
 
-            fp.AddSection("dev", "Device tree", devTree, true);
-            fp.AddSection("grp", "Group", grpPanel, true);
+            fp.AddSection("grp", "Views", AsmIcon.Layout, grpPanel, 0, 1);
+            fp.AddSection("dev", "Cameras", AsmIcon.Camera, devTree, 0, 2);
             // panel Sequence disembunyikan dari side menu (objek tetap ada; sequence diatur di Setup)
-            fp.AddSection("qpb", "Quick playback", qpPanel, false, 380);
-            fp.AddSection("dl", "Download", dlPanel, false, 330);
-            fp.AddSection("alm", "Alarm log", almLog, false);
-            fp.AddSection("derr", "Device error log", devLog, false);
-            fp.AddSection("nerr", "Network error log", netLog, false);
+            fp.AddSection("qpb", "Quick playback", AsmIcon.Search, qpPanel, 405, 0);
+            fp.AddSection("dl", "Export", AsmIcon.Download, dlPanel, 430, 0);
+            fp.AddSection("alm", "Alarms", AsmIcon.Alarm, almLog);
+            fp.AddSection("derr", "Device errors", AsmIcon.Alarm, devLog);
+            fp.AddSection("nerr", "Network errors", AsmIcon.Alarm, netLog);
+            fp.SetShown("qpb", false);       // Quick playback dan Export hanya di tab Playback
+            fp.SetShown("dl", false);
+            fp.Open("grp");
             fp.Open("dev");
             fp.SearchTextChanged += OnSearch;
         }
@@ -208,21 +224,60 @@ namespace IproNvrTool
             fp.MarkMatch("dev", text.Length > 0 && dev);
             fp.MarkMatch("grp", text.Length > 0 && grp);
             if (text.Length == 0) return;
-            if (dev) fp.Open("dev");
-            else if (grp) fp.Open("grp");
+            if (dev && !fp.IsOpen("dev")) fp.Open("dev");
         }
 
         // =============== toolbar ===============
 
-        static int ToolH { get { return Asm.S(26); } }
+        static int ToolH { get { return Asm.S(30); } }
+
+        AsmButton ToolBtn(AsmIcon icon, string tip, EventHandler click)
+        {
+            var b = new AsmButton();
+            b.Icon = icon;
+            b.Borderless = true;
+            b.Size = new Size(Asm.S(36), ToolH);
+            b.IconPad = Asm.S(5);
+            b.Margin = new Padding(0, 0, Asm.S(2), 0);
+            if (click != null) b.Click += click;
+            tips.SetToolTip(b, tip);
+            return b;
+        }
 
         void BuildToolbar()
         {
+            int top = (Asm.S(46) - ToolH) / 2;
+            foreach (FlowLayoutPanel f in new[] { toolFlow, rightFlow })
+            {
+                f.WrapContents = false;
+                f.Padding = new Padding(Asm.S(6), top, 0, 0);
+                f.Tag = "nostyle";
+                f.BackColor = Asm.ToolBar;
+            }
             toolFlow.Dock = DockStyle.Fill;
-            toolFlow.Padding = new Padding(Asm.S(4), Asm.S(5), 0, 0);
-            toolFlow.WrapContents = false;
-            toolFlow.Tag = "nostyle";
-            toolbar.Controls.Add(toolFlow);
+            rightFlow.Dock = DockStyle.Right;
+
+            leftCell.Dock = DockStyle.Left;
+            leftCell.Tag = "nostyle";
+            leftCell.BackColor = Asm.ToolBar;
+            leftCell.Paint += delegate(object o, PaintEventArgs e)
+            {
+                using (var p = new Pen(Asm.Border)) e.Graphics.DrawLine(p, leftCell.Width - 1, 0, leftCell.Width - 1, leftCell.Height);
+            };
+            btnCollapse = ToolBtn(AsmIcon.ChevronLeft, "Show or hide the side panel", delegate { ToggleLeft(); });
+            btnCollapse.IconPad = Asm.S(7);
+            leftCell.Controls.Add(btnCollapse);
+            leftCell.Resize += delegate { btnCollapse.Location = new Point(Math.Max(0, leftCell.Width - btnCollapse.Width - Asm.S(6)), top); };
+
+            viewSelect.Text = "Select view";
+            viewSelect.Size = new Size(Asm.S(260), ToolH);
+            viewSelect.Margin = new Padding(0, 0, Asm.S(6), 0);
+            viewSelect.Click += delegate { ShowViewMenu(); };
+            toolFlow.Controls.Add(viewSelect);
+            btnReload = ToolBtn(AsmIcon.Reload, "Reload view", delegate { ReloadView(); });
+            btnReload.Enabled = false;
+            toolFlow.Controls.Add(btnReload);
+            toolFlow.Controls.Add(Spacer());
 
             shortcutHost = new FlowLayoutPanel();
             shortcutHost.AutoSize = true;
@@ -231,45 +286,104 @@ namespace IproNvrTool
             shortcutHost.Tag = "nostyle";
             toolFlow.Controls.Add(shortcutHost);
             BuildShortcuts();
-            var layBtn = new AsmButton(AsmIcon.ChevronDown, "Pola layar", null);
-            layBtn.Size = new Size(Asm.S(18), ToolH); layBtn.IconPad = Asm.S(3); layBtn.Margin = new Padding(0, 0, Asm.S(8), 0);
-            layBtn.Click += delegate { ShowLayoutMenu(layBtn); };
-
-            toolFlow.Controls.Add(layBtn);
+            btnLayout = ToolBtn(AsmIcon.ChevronDown, "Screen layout", null);
+            btnLayout.Size = new Size(Asm.S(22), ToolH); btnLayout.IconPad = Asm.S(4);
+            btnLayout.Click += delegate { ShowLayoutMenu(btnLayout); };
+            toolFlow.Controls.Add(btnLayout);
             toolFlow.Controls.Add(Spacer());
-            AsmButton[] tb = {
-                new AsmButton(AsmIcon.Full, "Layar penuh (Esc untuk keluar)", delegate { using (var f = new FullScreenForm(Grid)) f.ShowDialog(this); }),
-                new AsmButton(AsmIcon.Camera, "Still picture", delegate { DoStill(); }),
-                new AsmButton(AsmIcon.Print, "Print", delegate { DoPrint(); }),
-                new AsmButton(AsmIcon.Close, "Kosongkan semua area", delegate { StopSequence(); ExitPlayback(); Grid.ClearAll(); }) };
-            foreach (AsmButton tbb in tb) { tbb.Size = new Size(Asm.S(31), ToolH); tbb.IconPad = Asm.S(3); tbb.Margin = new Padding(0, 0, Asm.S(1), 0); toolFlow.Controls.Add(tbb); }
-            modeButtons = new ModeButtons(ToolH, delegate
-            {
-                if (!Grid.Cells.Any(c => c.HasCamera)) { MessageBox.Show("Belum ada kamera di area gambar."); return; }
-                PlayAtUtc(DateTime.UtcNow.AddMinutes(-5));
-            }, delegate { ExitPlayback(); }, true);
-            toolFlow.Controls.Add(modeButtons.Playback);
-            toolFlow.Controls.Add(modeButtons.Live);
+            toolFlow.Controls.Add(ToolBtn(AsmIcon.Camera, "Snapshot", delegate { DoStill(); }));
+            toolFlow.Controls.Add(ToolBtn(AsmIcon.Print, "Print", delegate { DoPrint(); }));
+            toolFlow.Controls.Add(ToolBtn(AsmIcon.Close, "Clear all view items", delegate { ClearView(); }));
+
+            btnSetup = ToolBtn(AsmIcon.None, "Setup", delegate { if (AsmApp.OpenWindow != null) AsmApp.OpenWindow("setup"); });
+            btnSetup.Label = "Setup";
+            btnSetup.Font = Asm.F(10.5f, false);
+            btnSetup.Size = new Size(Asm.S(84), ToolH);
+            rightFlow.Controls.Add(btnSetup);
+            var sep = new Panel(); sep.Tag = "nostyle"; sep.BackColor = Asm.Border; sep.Size = new Size(1, ToolH); sep.Margin = new Padding(Asm.S(6), 0, Asm.S(6), 0);
+            rightFlow.Controls.Add(sep);
+            btnFull = ToolBtn(AsmIcon.Full, "Full screen view (Esc to exit)", delegate { using (var f = new FullScreenForm(Grid)) f.ShowDialog(this); });
+            rightFlow.Controls.Add(btnFull);
+            int rw = rightFlow.Padding.Horizontal + Asm.S(6);
+            foreach (Control c in rightFlow.Controls) rw += c.Width + c.Margin.Horizontal;
+            rightFlow.Width = rw;
+
+            // urutan Dock: yang ditambah terakhir mendapat tempat lebih dulu
+            toolbar.Controls.Add(toolFlow);
+            toolbar.Controls.Add(rightFlow);
+            toolbar.Controls.Add(leftCell);
+            FitLeftCell();
             toolFlow.SizeChanged += delegate { FitToolbar(); };
         }
 
-        /// <summary>Jendela sempit: sembunyikan pintasan pola layar (tetap tersedia lewat tombol panah di sebelahnya)
-        /// supaya tombol X, PLAYBACK, dan LIVE tidak terpotong.</summary>
+        /// <summary>Jendela sempit: sembunyikan pintasan pola layar (tetap tersedia lewat tombol panah di sebelahnya),
+        /// lalu persempit pemilih view, supaya tombol lain tidak terpotong.</summary>
         void FitToolbar()
         {
-            if (modeButtons == null) return;
+            if (btnLayout == null) return;
             int need = toolFlow.Padding.Horizontal;
-            foreach (Control c in toolFlow.Controls) need += (c == shortcutHost ? shortcutHost.PreferredSize.Width : c.Width) + c.Margin.Horizontal;
-            shortcutHost.Visible = need <= toolFlow.ClientSize.Width;
+            foreach (Control c in toolFlow.Controls)
+                need += (c == shortcutHost ? shortcutHost.PreferredSize.Width : c == viewSelect ? Asm.S(260) : c.Width) + c.Margin.Horizontal;
+            bool all = need <= toolFlow.ClientSize.Width;
+            shortcutHost.Visible = all;
+            int rest = need - Asm.S(260) - (all ? 0 : shortcutHost.PreferredSize.Width);
+            viewSelect.Width = Math.Max(Asm.S(120), Math.Min(Asm.S(260), toolFlow.ClientSize.Width - rest));
         }
 
         static Control Spacer()
         {
             var p = new Panel();
-            p.Width = Asm.S(12);
+            p.Width = Asm.S(14);
             p.Height = 1;
             p.Tag = "nostyle";
             return p;
+        }
+
+        // ---------- view ----------
+
+        void ShowViewMenu()
+        {
+            ContextMenuStrip m = Asm.Menu();
+            List<GroupRec> all;
+            try { all = AsmDb.ListGroups(); }
+            catch (Exception ex) { Log.Write("Views: " + ex.Message); all = new List<GroupRec>(); }
+            var vis = all.Where(g => g.Owner.Length == 0 || g.Owner == AsmApp.UserKey).ToList();
+            foreach (GroupTree.Node n in GroupTree.Flatten(vis, null))
+            {
+                GroupRec g = n.G;
+                bool openable = !n.HasChildren || GroupTree.HasSlots(g);
+                ToolStripMenuItem it = Asm.Item(m, new string(' ', n.Depth * 4) + g.Name.Replace("&", "&&"), delegate { LoadGroup(g); });
+                it.Enabled = openable;
+                it.Checked = currentView != null && currentView.Id == g.Id;
+            }
+            if (m.Items.Count == 0) Asm.Item(m, "No views yet (right-click an image area to save one)", delegate { }).Enabled = false;
+            Asm.StyleMenu(m);
+            m.Show(viewSelect, new Point(0, viewSelect.Height));
+        }
+
+        void SetView(GroupRec g)
+        {
+            currentView = g;
+            viewSelect.Text = g == null ? "Select view" : g.Name;
+            if (btnReload != null) btnReload.Enabled = g != null;
+        }
+
+        void ReloadView()
+        {
+            if (currentView == null) return;
+            GroupRec g = null;
+            try { g = AsmDb.GetGroup(currentView.Id); }
+            catch (Exception ex) { Log.Write("Reload view: " + ex.Message); }
+            if (g != null) LoadGroup(g);
+            else SetView(null);
+        }
+
+        void ClearView()
+        {
+            StopSequence();
+            ExitPlayback();
+            Grid.ClearAll();
+            SetView(null);
         }
 
         void BuildShortcuts()
@@ -284,11 +398,12 @@ namespace IproNvrTool
                 var b = new AsmButton();
                 int cnt = ScreenLayout.ById(id).Count;
                 b.GridN = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(cnt)));
-                b.Size = new Size(Asm.S(31), ToolH);
+                b.Borderless = true;
+                b.Size = new Size(Asm.S(34), ToolH);
                 b.IconPad = Asm.S(2);
                 b.Margin = new Padding(0, 0, Asm.S(1), 0);
                 b.Tag = id;
-                tips.SetToolTip(b, "Pola " + id);
+                tips.SetToolTip(b, "Layout " + id);
                 string cap = id;
                 b.Click += delegate { SetLayout(cap); };
                 shortcutHost.Controls.Add(b);
@@ -314,6 +429,7 @@ namespace IproNvrTool
             if (!ScreenLayout.Exists(id)) return;
             StopSequenceKeepIndicator();
             Grid.SetLayout(ScreenLayout.ById(id));
+            SetView(null);
             AppSettings.Current.OpLayout = id;
             try { AppSettings.Current.Save(); } catch { }
             UpdateShortcutState();
@@ -323,16 +439,16 @@ namespace IproNvrTool
         {
             ViewCell c = Grid.Selected;
             if (c == null || c.CurrentImage == null) return;
-            if (!AsmApp.Can(Perm.StillPrint)) { MessageBox.Show("Tidak ada hak Still/Print."); return; }
+            if (!AsmApp.Can(Perm.StillPrint)) { MessageBox.Show("You do not have permission to save or print images."); return; }
             string p = Stills.Save(c.CurrentImage, Dir.Title(c.NvrId, c.Channel));
-            if (p != null) lblInfo.Text = "Tersimpan: " + p;
+            if (p != null) lblInfo.Text = "Saved: " + p;
         }
 
         void DoPrint()
         {
             ViewCell c = Grid.Selected;
             if (c == null || c.CurrentImage == null) return;
-            if (!AsmApp.Can(Perm.StillPrint)) { MessageBox.Show("Tidak ada hak Still/Print."); return; }
+            if (!AsmApp.Can(Perm.StillPrint)) { MessageBox.Show("You do not have permission to save or print images."); return; }
             Stills.Print(c.CurrentImage, Dir.Title(c.NvrId, c.Channel));
         }
 
@@ -378,8 +494,8 @@ namespace IproNvrTool
             }
             lblAlm.Cursor = Cursors.Hand;
             lblErr.Cursor = Cursors.Hand;
-            lblAlm.Click += delegate { almCount = 0; fp.Open("alm"); UpdateStatus(); };
-            lblErr.Click += delegate { errCount = 0; fp.Open("derr"); UpdateStatus(); };
+            lblAlm.Click += delegate { almCount = 0; ShowSection("alm"); UpdateStatus(); };
+            lblErr.Click += delegate { errCount = 0; ShowSection("derr"); UpdateStatus(); };
         }
 
         void OnEventAdded(string kind, LogEntry e)
@@ -433,7 +549,6 @@ namespace IproNvrTool
             lblTime.Text = Asm.FormatTime(pb ? (t.HasValue ? t.Value : DateTime.Now) : DateTime.Now);
             PlaybackEngine first = pb ? engines.Values.FirstOrDefault() : null;
             ViewCell sel = Grid.Selected;
-            modeButtons.SetState(pb);
             scrub.SetState(pb, first != null ? first.Mode : "STOP", first != null ? first.Speed : 1, first != null ? first.FfStep : 1,
                 pb && sel != null && sel.HasCamera ? Dir.Title(sel.NvrId, sel.Channel) : "");
             if (pb && sel != null && sel.HasCamera) scrub.SetRecordingCamera(Dir.Nvr(sel.NvrId), sel.Channel);
@@ -532,21 +647,21 @@ namespace IproNvrTool
             };
 
             // Zoom / Focus
-            put(HoldBtn("Wide -", "Zoom out (tahan)", -1, null), 8, 11, 76, 56);
-            btnCenter = OpBtn(AsmIcon.None, "Center", "Klik gambar = pusatkan kamera ke titik itu", null, 76);
+            put(HoldBtn("Wide -", "Zoom out (hold)", -1, null), 8, 11, 76, 56);
+            btnCenter = OpBtn(AsmIcon.None, "Center", "Click the image to center the camera on that point", null, 76);
             btnCenter.Toggle = true;
             put(btnCenter, 88, 11, 76, 56);
-            put(HoldBtn("Tele +", "Zoom in (tahan)", 1, null), 168, 11, 76, 56);
+            put(HoldBtn("Tele +", "Zoom in (hold)", 1, null), 168, 11, 76, 56);
             cap("Zoom", 8, 69, 236);
             put(HoldBtn("Auto", "Auto focus", 0, "CMD=FOCUS&CTRL=AUTO&CTRL=START"), 8, 104, 76, 56);
-            put(HoldBtn("Near", "Focus dekat", 0, "CMD=FOCUS&CTRL=NEAR&CTRL=START"), 88, 104, 76, 56);
-            put(HoldBtn("Far", "Focus jauh", 0, "CMD=FOCUS&CTRL=FAR&CTRL=START"), 168, 104, 76, 56);
+            put(HoldBtn("Near", "Focus near", 0, "CMD=FOCUS&CTRL=NEAR&CTRL=START"), 88, 104, 76, 56);
+            put(HoldBtn("Far", "Focus far", 0, "CMD=FOCUS&CTRL=FAR&CTRL=START"), 168, 104, 76, 56);
             cap("Focus", 8, 161, 236);
 
             // Brightness + kecepatan
-            put(HoldBtn("-", "Iris tutup", 0, "CMD=IRIS&CTRL=CLOSE&CTRL=START"), 262, 11, 76, 56);
+            put(HoldBtn("-", "Close iris", 0, "CMD=IRIS&CTRL=CLOSE&CTRL=START"), 262, 11, 76, 56);
             put(HoldBtn("Reset", "Iris reset", 0, "CMD=IRIS&CTRL=RESET&CTRL=START"), 342, 11, 76, 56);
-            put(HoldBtn("+", "Iris buka", 0, "CMD=IRIS&CTRL=OPEN&CTRL=START"), 422, 11, 76, 56);
+            put(HoldBtn("+", "Open iris", 0, "CMD=IRIS&CTRL=OPEN&CTRL=START"), 422, 11, 76, 56);
             cap("Brightness", 262, 69, 236);
             var l1 = new Label(); l1.Text = "Speed"; l1.ForeColor = Asm.Muted; l1.Tag = "nostyle"; l1.SetBounds(Asm.S(262), Asm.S(108), Asm.S(70), Asm.S(20)); cp.Controls.Add(l1);
             trkSpeed = new TrackBar();
@@ -567,10 +682,10 @@ namespace IproNvrTool
             numPreset.Minimum = 1; numPreset.Maximum = 256; numPreset.Value = 1;
             numPreset.BackColor = Asm.Panel; numPreset.ForeColor = Asm.Text;
             numPreset.SetBounds(Asm.S(682), Asm.S(8), Asm.S(168), Asm.S(26)); cp.Controls.Add(numPreset);
-            put(OpBtn(AsmIcon.None, "Go", "Panggil preset", delegate { SendCtl("CMD=PRESET&NO=" + (int)numPreset.Value); }, 80), 682, 38, 82, 36);
-            put(OpBtn(AsmIcon.None, "Program", "Simpan posisi saat ini ke preset", delegate
+            put(OpBtn(AsmIcon.None, "Go", "Go to preset", delegate { SendCtl("CMD=PRESET&NO=" + (int)numPreset.Value); }, 80), 682, 38, 82, 36);
+            put(OpBtn(AsmIcon.None, "Program", "Save the current position as this preset", delegate
             {
-                if (MessageBox.Show("Simpan posisi kamera saat ini ke preset " + (int)numPreset.Value + "?", "Preset", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                if (MessageBox.Show("Save the current camera position as preset " + (int)numPreset.Value + "?", "Preset", MessageBoxButtons.YesNo) == DialogResult.Yes)
                     SendCtl("CMD=PRESETPRG&NO=" + (int)numPreset.Value);
             }, 80), 768, 38, 82, 36);
             cap("Preset", 682, 76, 168);
@@ -590,7 +705,7 @@ namespace IproNvrTool
             // ---- HDD (kendali playback, tata letak ala ASM300; dibangun oleh HddPage, dipakai juga Live window) ----
             ComboBox cs; DateTimePicker dg;
             Panel h = HddPage.Build(tips, delegate(Action<PlaybackEngine> a) { Each(a); }, delegate(int d) { SkipBy(d); },
-                delegate(DateTime u) { PlayAtUtc(u); }, delegate { ExitPlayback(); }, delegate { QuickDownload(SelectedRef()); }, out cs, out dg);
+                delegate(DateTime u) { PlayAtUtc(u); }, delegate { GoLive(); }, delegate { QuickDownload(SelectedRef()); }, out cs, out dg);
             cmbSkip = cs; dtpGo = dg;
             tHdd.Controls.Add(h);
         }
@@ -693,7 +808,11 @@ namespace IproNvrTool
                 qpPanel.RefreshCamera();
                 dlPanel.RefreshCamera();
             };
-            Grid.CamerasChanged += delegate { qpPanel.RefreshCamera(); dlPanel.RefreshCamera(); UpdateOpPanelState(); };
+            Grid.CamerasChanged += delegate
+            {
+                qpPanel.RefreshCamera(); dlPanel.RefreshCamera(); UpdateOpPanelState();
+                if (playbackTab && !Grid.PlaybackMode) QueueAutoPlay();
+            };
             Grid.MaximizedChanged += delegate { if (Grid.PlaybackMode) SyncEngines(true); };
             Grid.CellAssigned += delegate(int idx, long nid, int ch) { if (Grid.PlaybackMode) SyncEngines(true); };
             Grid.CellUnassigned += delegate(int idx) { if (Grid.PlaybackMode) SyncEngines(false); };
@@ -717,10 +836,13 @@ namespace IproNvrTool
         /// <summary>Taruh kamera di area terpilih (pindah ke area kosong berikutnya setelahnya).</summary>
         public void PutCamera(CamRef r)
         {
-            if (!AsmApp.Can(Perm.Live) && !Grid.PlaybackMode) { MessageBox.Show("Tidak ada hak live."); return; }
+            if (!AsmApp.Can(Perm.Live) && !Grid.PlaybackMode && !playbackTab) { MessageBox.Show("You do not have live permission."); return; }
             StopSequenceKeepIndicator();
             int i = Grid.SelectedIndex;
             if (i < 0) i = 0;
+            // tab Playback dengan view kosong: kamera langsung diputar, tidak lewat live
+            bool start = playbackTab && !Grid.PlaybackMode && AsmApp.Can(Perm.Playback);
+            if (start) Grid.SetPlaybackMode(true);
             Grid.Assign(i, r.NvrId, r.Channel, true);
             int next = -1;
             for (int k = 1; k <= Grid.Cells.Count; k++)
@@ -729,17 +851,18 @@ namespace IproNvrTool
                 if (!Grid.Cells[j].HasCamera) { next = j; break; }
             }
             if (next >= 0) Grid.Select(next);
+            if (start) PlayAtUtc(resumeUtc ?? DateTime.UtcNow.AddMinutes(-5));
         }
 
         public void ShowCamera(NvrRecord nvr, CameraRecord cam)
         {
-            if (Grid.PlaybackMode) ExitPlayback();
+            GoLive();
             PutCamera(new CamRef(nvr.Id, cam.Channel));
         }
 
         public void PlayCameraAt(CamRef r, DateTime utc)
         {
-            if (!AsmApp.Can(Perm.Playback)) { MessageBox.Show("Tidak ada hak playback."); return; }
+            if (!AsmApp.Can(Perm.Playback)) { MessageBox.Show("You do not have playback permission."); return; }
             if (!Grid.Contains(r.NvrId, r.Channel))
             {
                 int i = Grid.SelectedIndex;
@@ -756,37 +879,44 @@ namespace IproNvrTool
             NvrRecord nvr = Dir.Nvr(e.NvrId);
             if (nvr == null) return;
             if (playback) PlayCameraAt(new CamRef(e.NvrId, e.Channel), e.Time.ToUniversalTime());
-            else { if (Grid.PlaybackMode) ExitPlayback(); PutCamera(new CamRef(e.NvrId, e.Channel)); }
+            else { GoLive(); PutCamera(new CamRef(e.NvrId, e.Channel)); }
         }
 
         void QuickDownload(CamRef r)
         {
-            if (r == null) { MessageBox.Show("Pilih area gambar yang berisi kamera."); return; }
+            if (r == null) { MessageBox.Show("Select an image area that contains a camera."); return; }
             DateTime at = DateTime.Now;
             if (Grid.PlaybackMode)
             {
                 PlaybackEngine e;
                 if (engines.TryGetValue(r.NvrId, out e) && e.CurUtc.HasValue) at = e.CurUtc.Value.ToLocalTime();
             }
-            fp.Open("dl");
+            ShowSection("dl");
             dlPanel.Quick(r, at, !Grid.PlaybackMode);
         }
 
         // =============== group / sequence ===============
 
+        /// <summary>Buka view. Di tab Playback, view baru langsung diputar pada posisi waktu yang sama.</summary>
         void LoadGroup(GroupRec g)
         {
-            if (Grid.PlaybackMode) ExitPlayback();
+            bool keep = playbackTab;
+            StopSequenceKeepIndicator();
+            ExitPlayback();
             Grid.SetLayout(ScreenLayout.ById(g.Layout));
+            bool play = keep && AsmApp.Can(Perm.Playback) && g.Slots.Any(x => x != null);
+            if (play) Grid.SetPlaybackMode(true);       // langsung playback, tanpa membuka stream live
             Grid.LoadSlots(g.Slots);
             AppSettings.Current.OpLayout = g.Layout;
             UpdateShortcutState();
-            lblInfo.Text = "Group: " + g.Name;
+            SetView(g);
+            lblInfo.Text = "View: " + g.Name;
+            if (play) PlayAtUtc(resumeUtc ?? DateTime.UtcNow.AddMinutes(-5));
         }
 
         void RegisterLayout()
         {
-            string name = Ui.Ask("Register layout to group", "Nama group:", "");
+            string name = Ui.Ask("Save view", "View name:", "");
             if (string.IsNullOrWhiteSpace(name)) return;
             var g = new GroupRec();
             g.Name = name.Trim();
@@ -797,14 +927,15 @@ namespace IproNvrTool
             {
                 AsmDb.SaveGroup(g);
                 grpPanel.Reload();
-                fp.Open("grp");
+                ShowSection("grp");
             }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "Group"); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Views"); }
         }
 
         public void StartSequence(SeqRec s)
         {
-            if (s.Steps.Count == 0) { MessageBox.Show("Sequence ini belum punya langkah."); return; }
+            if (s.Steps.Count == 0) { MessageBox.Show("This sequence has no steps yet."); return; }
+            GoLive();              // sequence berjalan di tampilan live
             seq = s;
             seqIndex = -1;
             SeqNext();
@@ -823,6 +954,7 @@ namespace IproNvrTool
                 Grid.SetLayout(ScreenLayout.ById(g.Layout));
                 Grid.LoadSlots(g.Slots);
                 UpdateShortcutState();
+                SetView(g);
                 lblInfo.Text = "Sequence " + keep.Name + ": " + g.Name;
             }
             seqTimer.Stop();
@@ -844,6 +976,56 @@ namespace IproNvrTool
 
         // =============== playback ===============
 
+        void SetTab(bool pb)
+        {
+            playbackTab = pb;
+            fp.SetShown("qpb", pb);
+            fp.SetShown("dl", pb || (dlPanel != null && dlPanel.Busy));
+            if (TabModeChanged != null) TabModeChanged();
+        }
+
+        /// <summary>Tab Playback: putar kamera di view mulai 5 menit lalu; view kosong menunggu kamera ditambahkan.</summary>
+        public void GoPlayback()
+        {
+            if (!AsmApp.Can(Perm.Playback))
+            {
+                MessageBox.Show("You do not have playback permission.");
+                if (TabModeChanged != null) TabModeChanged();
+                return;
+            }
+            StopSequenceKeepIndicator();
+            SetTab(true);
+            if (Grid.PlaybackMode) return;
+            if (Grid.Cells.Any(c => c.HasCamera)) PlayAtUtc(DateTime.UtcNow.AddMinutes(-5));
+            else lblInfo.Text = "Add a camera to the view to start playback.";
+        }
+
+        /// <summary>Tab Live.</summary>
+        public void GoLive()
+        {
+            SetTab(false);
+            ExitPlayback();
+            resumeUtc = null;
+        }
+
+        void QueueAutoPlay()
+        {
+            if (autoPlayQueued || !IsHandleCreated) return;
+            autoPlayQueued = true;
+            BeginInvoke((Action)delegate
+            {
+                autoPlayQueued = false;
+                if (IsDisposed || !playbackTab || Grid.PlaybackMode || !Grid.Cells.Any(c => c.HasCamera)) return;
+                PlayAtUtc(resumeUtc ?? DateTime.UtcNow.AddMinutes(-5));
+            });
+        }
+
+        DateTime? CurrentUtc()
+        {
+            foreach (PlaybackEngine e in engines.Values) if (e.CurUtc.HasValue) return e.CurUtc;
+            return null;
+        }
+
         void SyncEngines(bool resume)
         {
             var byNvr = new Dictionary<long, List<int>>();
@@ -856,6 +1038,7 @@ namespace IproNvrTool
                 if (!byNvr.TryGetValue(c.NvrId, out l)) { l = new List<int>(); byNvr[c.NvrId] = l; }
                 l.Add(c.Channel);
             }
+            DateTime? at = CurrentUtc();
             foreach (long id in new List<long>(engines.Keys))
             {
                 if (!byNvr.ContainsKey(id))
@@ -909,6 +1092,7 @@ namespace IproNvrTool
                 }
                 e.SetChannels(kv.Value);
                 if (resume && !isNew && kv.Value.Count > 0 && e.Active && e.CurUtc.HasValue) e.Resume(e.CurUtc.Value);
+                else if (resume && isNew && kv.Value.Count > 0 && at.HasValue) e.GotoUtc(at.Value);   // NVR lain ditambahkan saat playback: ikut waktu yang sama
             }
         }
 
@@ -928,14 +1112,16 @@ namespace IproNvrTool
 
         void PlayAtUtc(DateTime utc)
         {
-            if (!AsmApp.Can(Perm.Playback)) { MessageBox.Show("Tidak ada hak playback."); return; }
+            if (!AsmApp.Can(Perm.Playback)) { MessageBox.Show("You do not have playback permission."); return; }
             StopSequenceKeepIndicator();
             if (!Grid.PlaybackMode)
             {
                 Grid.SetPlaybackMode(true);
             }
             SyncEngines(false);
-            if (engines.Count == 0) { Grid.SetPlaybackMode(false); UpdateStatus(); MessageBox.Show("Belum ada kamera di area gambar."); return; }
+            if (engines.Count == 0) { Grid.SetPlaybackMode(false); UpdateStatus(); MessageBox.Show("There is no camera in the view that supports playback."); return; }
+            SetTab(true);
+            resumeUtc = utc;
             foreach (PlaybackEngine e in engines.Values) e.GotoUtc(utc);
             UpdateStatus();
             scrub.SetPosition(utc.ToLocalTime(), true);
@@ -946,9 +1132,11 @@ namespace IproNvrTool
         public void ExitPlayback()
         {
             if (!Grid.PlaybackMode) return;
+            resumeUtc = CurrentUtc() ?? resumeUtc;
             foreach (PlaybackEngine e in engines.Values) e.Dispose();
             engines.Clear();
             Grid.SetPlaybackMode(false);
+            lblInfo.Text = "";                        // jangan tinggalkan teks "Playback: ..." di tampilan live
             opTabs.SelectedIndex = 0;
             UpdateOpPanelState();
             UpdateStatus();
@@ -978,14 +1166,14 @@ namespace IproNvrTool
             {
                 AppSettings.Current.OpLayout = Grid.Layout.Id;
                 UpdateShortcutState();
-                lblInfo.Text = "Tampilan terakhir dipulihkan";
+                lblInfo.Text = "Last view restored";
             }
         }
 
         public void RefreshFromSettings()
         {
             BuildShortcuts();
-            hLeft.Visible = AppSettings.Current.PanelHandle;
+            FitLeftCell();
             devTree.Rebuild();
             grpPanel.Reload();
             seqPanel.Reload();

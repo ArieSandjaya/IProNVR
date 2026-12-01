@@ -22,13 +22,13 @@ namespace IproNvrTool
             tv.BackColor = Asm.Panel;
             tv.ForeColor = Asm.Text;
             tv.BorderStyle = BorderStyle.None;
-            tv.Font = Asm.F(9f, false);
+            tv.Font = Asm.F(10f, false);
             tv.ShowLines = false;
-            tv.ShowPlusMinus = false;           // +/- digambar sendiri (gaya ASM300)
+            tv.ShowPlusMinus = false;           // segitiga buka/tutup digambar sendiri
             tv.ShowRootLines = false;
             tv.FullRowSelect = true;
             tv.HideSelection = false;
-            tv.ItemHeight = Asm.S(26);
+            tv.ItemHeight = Asm.S(32);
             tv.Indent = Asm.S(8);
             tv.DrawMode = TreeViewDrawMode.OwnerDrawAll;
             tv.DrawNode += OnDrawNode;
@@ -55,13 +55,13 @@ namespace IproNvrTool
         [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern int SetWindowTheme(IntPtr hWnd, string app, string idList);
 
-        // ---------- gambar pohon gaya ASM300: [+] ikon NVR nama / ikon kamera nama ----------
+        // ---------- gambar pohon gaya Smart Client: segitiga, ikon NVR / kamera, nama; baris terpilih terang ----------
 
         void OnTreeMouseDown(object sender, MouseEventArgs e)
         {
             TreeNode n = tv.GetNodeAt(e.X, e.Y);
             if (n == null || n.Level != 0 || n.Nodes.Count == 0) return;
-            if (e.X < Asm.S(26)) { if (n.IsExpanded) n.Collapse(); else n.Expand(); }
+            if (e.X < Asm.S(30)) { if (n.IsExpanded) n.Collapse(); else n.Expand(); }
         }
 
         void OnDrawNode(object sender, DrawTreeNodeEventArgs e)
@@ -71,47 +71,47 @@ namespace IproNvrTool
             Graphics g = e.Graphics;
             var row = new Rectangle(0, e.Bounds.Top, tv.ClientSize.Width, tv.ItemHeight);
             bool sel = (e.State & TreeNodeStates.Selected) != 0;
-            using (var b = new SolidBrush(sel ? Asm.TabBg : Asm.Panel)) g.FillRectangle(b, row);
+            using (var b = new SolidBrush(Asm.Panel)) g.FillRectangle(b, row);
+            if (sel) using (var b = new SolidBrush(Asm.SelRow)) g.FillRectangle(b, Asm.S(6), row.Top + 1, Math.Max(0, row.Width - Asm.S(12)), row.Height - 2);
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             int cy = row.Top + row.Height / 2;
             CamRef r = n.Tag as CamRef;
             int xText;
-            Color col;
+            Color col = sel ? Asm.SelText : Asm.Text;
             if (n.Level == 0)
             {
-                // [+]/[-]
-                using (var pen = new Pen(Asm.Muted, 1.4f))
-                {
-                    int cx = Asm.S(14), h = Asm.S(4);
-                    if (n.Nodes.Count > 0)
-                    {
-                        g.DrawLine(pen, cx - h, cy, cx + h, cy);
-                        if (!n.IsExpanded) g.DrawLine(pen, cx, cy - h, cx, cy + h);
-                    }
-                }
-                DrawNvrIcon(g, Asm.S(34), cy, Asm.Label);
-                xText = Asm.S(58);
-                col = Asm.Label;
+                if (n.Nodes.Count > 0) DrawExpander(g, Asm.S(18), cy, n.IsExpanded, col);
+                DrawNvrIcon(g, Asm.S(40), cy, col);
+                xText = Asm.S(56);
             }
             else
             {
-                xText = Asm.S(70);
-                col = Asm.Label;
+                xText = Asm.S(66);
                 if (r != null)
                 {
                     int st = Dir.Status(r.NvrId, r.Channel);
-                    col = st == 2 ? Asm.Danger : (st == 0 ? Asm.Muted : Asm.Label);
+                    if (st == 2) col = sel ? Color.FromArgb(150, 30, 20) : Asm.Danger;
+                    else if (st == 0) col = sel ? Color.FromArgb(90, 90, 90) : Asm.Muted;
                     CameraRecord cr = Dir.Cam(r.NvrId, r.Channel);
                     bool dome = cr == null || !string.IsNullOrWhiteSpace(cr.IpAddress);
                     DrawCamIcon(g, Asm.S(46), cy, col, dome);
                     if (Dir.IsRecording(r.NvrId, r.Channel))
-                        using (var b = new SolidBrush(Asm.Danger)) g.FillEllipse(b, tv.ClientSize.Width - Asm.S(22), cy - Asm.S(3), Asm.S(6), Asm.S(6));
+                        using (var b = new SolidBrush(Color.FromArgb(220, 40, 30))) g.FillEllipse(b, tv.ClientSize.Width - Asm.S(24), cy - Asm.S(4), Asm.S(8), Asm.S(8));
                 }
-                else col = Asm.Muted;      // keterangan (belum ada kamera, dll)
+                else { col = Asm.Muted; xText = Asm.S(46); }      // keterangan (belum ada kamera, dll)
             }
-            if (r == null && n.Level > 0) xText = Asm.S(46);
-            var rc = new Rectangle(xText, row.Top, Math.Max(10, tv.ClientSize.Width - xText - Asm.S(26)), row.Height);
+            var rc = new Rectangle(xText, row.Top, Math.Max(10, tv.ClientSize.Width - xText - Asm.S(28)), row.Height);
             TextRenderer.DrawText(g, n.Text, tv.Font, rc, col, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+
+        /// <summary>Segitiga buka/tutup seperti pohon Smart Client: miring penuh = terbuka, garis ke kanan = tertutup.</summary>
+        internal static void DrawExpander(Graphics g, int cx, int cy, bool open, Color c)
+        {
+            int h = Math.Max(3, Asm.S(5));
+            if (open)
+                using (var b = new SolidBrush(c)) g.FillPolygon(b, new Point[] { new Point(cx + h - 1, cy - h + 1), new Point(cx + h - 1, cy + h - 1), new Point(cx - h + 1, cy + h - 1) });
+            else
+                using (var p = new Pen(c, 1.2f)) g.DrawPolygon(p, new Point[] { new Point(cx - h / 2, cy - h), new Point(cx + h / 2 + 1, cy), new Point(cx - h / 2, cy + h) });
         }
 
         static void DrawNvrIcon(Graphics g, int cx, int cy, Color c)
@@ -300,12 +300,14 @@ namespace IproNvrTool
         }
     }
 
-    /// <summary>Daftar group (pola layar + kamera per area).</summary>
+    /// <summary>Daftar "Views" (group: pola layar + kamera per area). Klik sekali pada view = buka; klik ganda pada folder = buka / tutup.</summary>
     public class GroupPanel : Panel
     {
         readonly ListBox lb = new ListBox();
         List<GroupRec> groups = new List<GroupRec>();
         string filter = "";
+        long lastChosen;
+        DateTime lastChosenAt;
         public event Action<GroupRec> GroupChosen;
 
         public GroupPanel()
@@ -316,62 +318,92 @@ namespace IproNvrTool
             lb.BackColor = Asm.Panel;
             lb.ForeColor = Asm.Text;
             lb.BorderStyle = BorderStyle.None;
-            lb.Font = Asm.F(9f, false);
-            lb.ItemHeight = Asm.S(28);
+            lb.Font = Asm.F(10f, false);
+            lb.ItemHeight = Asm.S(32);
+            lb.IntegralHeight = false;
             lb.DrawMode = DrawMode.OwnerDrawFixed;
             lb.Tag = "nostyle";
-            lb.DrawItem += delegate(object s, DrawItemEventArgs e)
-            {
-                if (e.Index < 0) return;
-                bool sel = (e.State & DrawItemState.Selected) != 0;
-                using (var b = new SolidBrush(sel ? Asm.BarOpen : Asm.Panel)) e.Graphics.FillRectangle(b, e.Bounds);
-                // ikon = gambar kecil pola layar group ini
-                int iw = Asm.S(30), ih = Asm.S(20);
-                int depth = e.Index < nodes.Count ? nodes[e.Index].Depth : 0;
-                int indent = depth * Asm.S(16);
-                // panah buka/tutup untuk group yang punya group di dalamnya
-                if (e.Index < nodes.Count && nodes[e.Index].HasChildren)
-                {
-                    bool closed = collapsed.Contains(nodes[e.Index].G.Id) && filter.Length == 0;
-                    Rectangle ar = new Rectangle(e.Bounds.X + Asm.S(2) + indent, e.Bounds.Y, Asm.S(16), e.Bounds.Height);
-                    TextRenderer.DrawText(e.Graphics, closed ? "\u25B8" : "\u25BE", lb.Font, ar, Asm.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
-                }
-                Rectangle ir = new Rectangle(e.Bounds.X + Asm.S(20) + indent, e.Bounds.Y + (e.Bounds.Height - ih) / 2, iw, ih);
-                if (e.Index < shown.Count)
-                {
-                    Bitmap pv = LayoutIcon(shown[e.Index].Layout, iw, ih);
-                    if (pv != null && (!nodes[e.Index].HasChildren || GroupTree.HasSlots(shown[e.Index]))) e.Graphics.DrawImage(pv, ir);
-                    else if (nodes[e.Index].HasChildren)
-                    {
-                        // group besar (hanya berisi group lain): ikon map
-                        using (var fb = new SolidBrush(Color.FromArgb(200, 160, 60)))
-                        {
-                            e.Graphics.FillRectangle(fb, ir.X, ir.Y + ih / 4, iw * 2 / 5, ih / 4);
-                            e.Graphics.FillRectangle(fb, ir.X, ir.Y + ih / 3 + 1, iw, ih * 2 / 3 - 1);
-                        }
-                    }
-                }
-                Rectangle tr = new Rectangle(ir.Right + Asm.S(8), e.Bounds.Y, e.Bounds.Width - ir.Right - Asm.S(8), e.Bounds.Height);
-                TextRenderer.DrawText(e.Graphics, Convert.ToString(lb.Items[e.Index]), lb.Font, tr, Asm.Text,
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-            };
+            lb.DrawItem += DrawRow;
             lb.MouseDown += delegate(object s, MouseEventArgs e)
             {
                 int i = lb.IndexFromPoint(e.Location);
-                if (i < 0 || i >= nodes.Count || !nodes[i].HasChildren || filter.Length > 0) return;
-                int ax = Asm.S(2) + nodes[i].Depth * Asm.S(16);
-                if (e.X >= ax && e.X < ax + Asm.S(18)) Toggle(nodes[i].G.Id, i);
+                if (e.Button == MouseButtons.Left && OnExpander(i, e.X)) Toggle(nodes[i].G.Id, i);
+            };
+            lb.MouseUp += delegate(object s, MouseEventArgs e)
+            {
+                int i = lb.IndexFromPoint(e.Location);
+                if (e.Button != MouseButtons.Left || i < 0 || i >= shown.Count || OnExpander(i, e.X)) return;
+                if (!lb.GetItemRectangle(i).Contains(e.Location) || !Openable(i)) return;
+                Choose(shown[i]);
             };
             lb.DoubleClick += delegate
             {
                 int i = lb.SelectedIndex;
-                if (i < 0 || i >= shown.Count) return;
-                // group besar tanpa kamera: klik ganda = buka / tutup isinya
-                if (nodes[i].HasChildren && !GroupTree.HasSlots(shown[i])) { if (filter.Length == 0) Toggle(shown[i].Id, i); return; }
-                if (GroupChosen != null) GroupChosen(shown[i]);
+                // folder (tanpa kamera): klik ganda = buka / tutup isinya
+                if (i >= 0 && i < shown.Count && !Openable(i) && filter.Length == 0) Toggle(shown[i].Id, i);
             };
             Controls.Add(lb);
             Reload();
+        }
+
+        bool Openable(int i) { return !nodes[i].HasChildren || GroupTree.HasSlots(shown[i]); }
+
+        bool OnExpander(int i, int x)
+        {
+            if (i < 0 || i >= nodes.Count || !nodes[i].HasChildren || filter.Length > 0) return false;
+            int ax = nodes[i].Depth * Asm.S(18) + Asm.S(8);
+            return x >= ax && x < ax + Asm.S(22);
+        }
+
+        /// <summary>Buka view; klik kedua dari klik ganda diabaikan agar stream tidak dimulai dua kali.</summary>
+        public void Choose(GroupRec g)
+        {
+            if (g.Id == lastChosen && (DateTime.UtcNow - lastChosenAt).TotalMilliseconds < SystemInformation.DoubleClickTime + 100) return;
+            lastChosen = g.Id;
+            lastChosenAt = DateTime.UtcNow;
+            if (GroupChosen != null) GroupChosen(g);
+        }
+
+        void DrawRow(object s, DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || e.Index >= shown.Count) return;
+            Graphics g = e.Graphics;
+            bool sel = (e.State & DrawItemState.Selected) != 0;
+            using (var b = new SolidBrush(Asm.Panel)) g.FillRectangle(b, e.Bounds);
+            if (sel) using (var b = new SolidBrush(Asm.SelRow)) g.FillRectangle(b, e.Bounds.X + Asm.S(6), e.Bounds.Y + 1, Math.Max(0, e.Bounds.Width - Asm.S(12)), e.Bounds.Height - 2);
+            Color col = sel ? Asm.SelText : Asm.Text;
+            GroupTree.Node n = nodes[e.Index];
+            int indent = n.Depth * Asm.S(18);
+            int cy = e.Bounds.Y + e.Bounds.Height / 2;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            if (n.HasChildren)
+                DeviceTreePanel.DrawExpander(g, e.Bounds.X + Asm.S(18) + indent, cy, filter.Length > 0 || !collapsed.Contains(n.G.Id), col);
+            var ir = new Rectangle(e.Bounds.X + Asm.S(32) + indent, cy - Asm.S(10), Asm.S(22), Asm.S(20));
+            if (!Openable(e.Index))
+            {
+                // folder (hanya berisi view lain)
+                using (var fb = new SolidBrush(sel ? Color.FromArgb(80, 96, 108) : Color.FromArgb(150, 165, 176)))
+                {
+                    g.FillRectangle(fb, ir.X, ir.Y + Asm.S(2), ir.Width * 2 / 5, Asm.S(4));
+                    g.FillRectangle(fb, ir.X, ir.Y + Asm.S(5), ir.Width, ir.Height - Asm.S(7));
+                }
+            }
+            else
+            {
+                // lencana jumlah area gambar view ini
+                using (var bb = new SolidBrush(sel ? Color.FromArgb(105, 105, 105) : Color.FromArgb(96, 99, 102))) g.FillRectangle(bb, ir);
+                TextRenderer.DrawText(g, AreaCount(shown[e.Index].Layout), Asm.F(8.5f, false), ir, Color.White,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+            }
+            var tr = new Rectangle(ir.Right + Asm.S(8), e.Bounds.Y, Math.Max(0, e.Bounds.Right - ir.Right - Asm.S(16)), e.Bounds.Height);
+            TextRenderer.DrawText(g, Convert.ToString(lb.Items[e.Index]), lb.Font, tr, col,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+
+        static string AreaCount(string layoutId)
+        {
+            try { return ScreenLayout.ById(layoutId).Count.ToString(); }
+            catch { return ""; }
         }
 
         readonly List<GroupRec> shown = new List<GroupRec>();
@@ -383,24 +415,6 @@ namespace IproNvrTool
             if (!collapsed.Remove(id)) collapsed.Add(id);
             Apply();
             if (keepIndex >= 0 && keepIndex < lb.Items.Count) lb.SelectedIndex = keepIndex;
-        }
-
-        readonly Dictionary<string, Bitmap> icons = new Dictionary<string, Bitmap>();
-
-        Bitmap LayoutIcon(string layoutId, int w, int h)
-        {
-            Bitmap b;
-            if (icons.TryGetValue(layoutId, out b)) return b;
-            try { b = ScreenLayout.ById(layoutId).Preview(w, h); } catch { b = null; }
-            icons[layoutId] = b;
-            return b;
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) foreach (Bitmap b in icons.Values) if (b != null) b.Dispose();
-            icons.Clear();
-            base.Dispose(disposing);
         }
 
         public void Reload()
@@ -438,15 +452,8 @@ namespace IproNvrTool
                 if (keep != null && !keep.Contains(n.G.Id)) continue;
                 shown.Add(n.G);
                 nodes.Add(n);
-                lb.Items.Add(n.G.Name + (GroupTree.HasSlots(n.G) || !n.HasChildren ? "   (" + n.G.Layout + ")" : "   [" + CountKids(vis, n.G.Id) + " group]"));
+                lb.Items.Add(n.G.Name);
             }
-        }
-
-        static int CountKids(List<GroupRec> list, long id)
-        {
-            int n = 0;
-            foreach (GroupRec g in list) if (g.ParentId == id) n++;
-            return n;
         }
 
         public bool Filter(string t)
@@ -516,7 +523,7 @@ namespace IproNvrTool
             {
                 if (filter.Length > 0 && s.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 shown.Add(s);
-                lb.Items.Add(s.Name + "   (" + s.Steps.Count + " langkah)");
+                lb.Items.Add(s.Name + "   (" + s.Steps.Count + " steps)");
             }
         }
 
@@ -669,9 +676,9 @@ namespace IproNvrTool
                     pts.Add(new PointF(x0 + stepX * i, (float)(chart.Bottom - 4 - (hist[i] / max) * (chart.Height - 8))));
                 var area = new System.Collections.Generic.List<PointF>(pts);
                 area.Add(new PointF(pts[pts.Count - 1].X, chart.Bottom - 4)); area.Add(new PointF(pts[0].X, chart.Bottom - 4));
-                using (var lb = new System.Drawing.Drawing2D.LinearGradientBrush(chart, Color.FromArgb(120, 52, 211, 153), Color.FromArgb(10, 5, 150, 105), 90f))
+                using (var lb = new System.Drawing.Drawing2D.LinearGradientBrush(chart, Color.FromArgb(120, Asm.Accent), Color.FromArgb(10, Asm.Accent), 90f))
                     g.FillPolygon(lb, area.ToArray());
-                using (var p = new Pen(Color.FromArgb(52, 211, 153), 2f)) g.DrawLines(p, pts.ToArray());
+                using (var p = new Pen(Asm.TabLine, 2f)) g.DrawLines(p, pts.ToArray());
             }
             Font f = Asm.F(8f, false);
             double cur = hist.Count > 0 ? hist[hist.Count - 1] : 0;
@@ -690,12 +697,12 @@ namespace IproNvrTool
                 {
                     g.SetClip(gp);
                     if (done)
-                        using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(bar, Color.FromArgb(5, 150, 105), Color.FromArgb(212, 165, 116), 0f)) g.FillRectangle(b, bar);
+                        using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(bar, Asm.TabBg, Asm.TabLine, 0f)) g.FillRectangle(b, bar);
                     else
                     {
                         int w = Math.Max(Asm.S(40), bar.Width / 4);
                         int x = bar.Left - w + (int)((bar.Width + w) * (phase / 400.0));
-                        using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(x, bar.Top, w, bar.Height), Color.FromArgb(5, 150, 105), Color.FromArgb(52, 211, 153), 0f)) g.FillRectangle(b, x, bar.Top, w, bar.Height);
+                        using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(x, bar.Top, w, bar.Height), Asm.TabBg, Asm.TabLine, 0f)) g.FillRectangle(b, x, bar.Top, w, bar.Height);
                     }
                     g.ResetClip();
                 }
@@ -713,6 +720,8 @@ namespace IproNvrTool
         readonly AsmButton btnGo = new AsmButton();
         readonly AsmButton btnCancel = new AsmButton();
         DownloadJob job;
+        /// <summary>Sedang mengekspor (panel Export dibiarkan tampil walau pindah ke tab Live).</summary>
+        public bool Busy { get { return job != null && !btnGo.Enabled; } }
         public Func<CamRef> CameraSource;
         readonly Label lblTime = new Label();
         readonly DlGraph graph = new DlGraph();
@@ -731,8 +740,8 @@ namespace IproNvrTool
             long bytes = j != null ? j.Bytes : 0;
             double sec = Math.Max(0.5, el.TotalSeconds);
             string sp = bytes > 0 ? "  |  " + (bytes / 1048576.0 / sec).ToString("0.0") + " MB/s" : "";
-            lblTime.Text = (done ? "Download time: " : "Elapsed: ") + Dur(el) + "  |  " + Size(bytes) + sp
-                + (j != null && j.Files > 0 ? "  |  " + j.Files + " file" : "")
+            lblTime.Text = (done ? "Export time: " : "Elapsed: ") + Dur(el) + "  |  " + Size(bytes) + sp
+                + (j != null && j.Files > 0 ? "  |  " + j.Files + " file(s)" : "")
                 + (done ? "" : "\nStarted " + dlStart.ToString("HH:mm:ss"));
         }
 
@@ -742,22 +751,22 @@ namespace IproNvrTool
             BackColor = Asm.Panel;
             Padding = new Padding(Asm.S(8));
             lblCam.Dock = DockStyle.Top; lblCam.Height = Asm.S(36); lblCam.ForeColor = Asm.Text; lblCam.Tag = "nostyle";
-            lblCam.Text = "Kamera: (pilih area gambar)";
+            lblCam.Text = "Camera: (select an image area)";
             dtS.Dock = DockStyle.Top; dtS.Format = DateTimePickerFormat.Custom; dtS.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
             dtE.Dock = DockStyle.Top; dtE.Format = DateTimePickerFormat.Custom; dtE.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
             dtS.Value = DateTime.Now.AddMinutes(-10);
             dtE.Value = DateTime.Now;
             cmbKind.Dock = DockStyle.Top;
             cmbKind.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbKind.Items.AddRange(new object[] { "N3R (data asli)", "MP4", "N3R tanpa audio", "MP4 tanpa audio" });
+            cmbKind.Items.AddRange(new object[] { "N3R (original data)", "MP4", "N3R without audio", "MP4 without audio" });
             cmbKind.SelectedIndex = 0;
-            var ls = Lab("Mulai:"); var le = Lab("Selesai:"); var lk = Lab("Format:");
+            var ls = Lab("Start:"); var le = Lab("End:"); var lk = Lab("Format:");
             lblStatus.Dock = DockStyle.Fill; lblStatus.ForeColor = Asm.Muted; lblStatus.Tag = "nostyle";
             var row = new FlowLayoutPanel();
             row.Dock = DockStyle.Top; row.Height = Asm.S(42); row.Tag = "nostyle"; row.Padding = new Padding(0, Asm.S(6), 0, 0);
-            btnGo.Icon = AsmIcon.Download; btnGo.Label = "Download"; btnGo.Width = Asm.S(110);
+            btnGo.Icon = AsmIcon.Download; btnGo.Label = "Export"; btnGo.Width = Asm.S(110);
             btnGo.Click += delegate { StartFromUi(); };
-            btnCancel.Icon = AsmIcon.Close; btnCancel.Label = "Batal"; btnCancel.Width = Asm.S(80); btnCancel.Enabled = false;
+            btnCancel.Icon = AsmIcon.Close; btnCancel.Label = "Cancel"; btnCancel.Width = Asm.S(104); btnCancel.Enabled = false;
             btnCancel.Click += delegate { if (job != null) job.Abort(); };
             row.Controls.Add(btnGo);
             row.Controls.Add(btnCancel);
@@ -811,7 +820,7 @@ namespace IproNvrTool
         public void RefreshCamera()
         {
             CamRef r = CameraSource == null ? null : CameraSource();
-            lblCam.Text = r == null ? "Kamera: (pilih area gambar)" : "Kamera: " + Dir.Title(r.NvrId, r.Channel);
+            lblCam.Text = r == null ? "Camera: (select an image area)" : "Camera: " + Dir.Title(r.NvrId, r.Channel);
         }
 
         readonly TextBox txtFolder = new TextBox();
@@ -829,10 +838,10 @@ namespace IproNvrTool
 
         void StartFromUi()
         {
-            if (!AsmApp.Can(Perm.Download)) { MessageBox.Show("Tidak ada hak download."); return; }
+            if (!AsmApp.Can(Perm.Download)) { MessageBox.Show("You do not have permission to export."); return; }
             CamRef r = CameraSource == null ? null : CameraSource();
-            if (r == null) { MessageBox.Show("Pilih dulu area gambar yang berisi kamera.", "Download"); return; }
-            if (dtE.Value <= dtS.Value) { MessageBox.Show("Waktu selesai harus setelah waktu mulai."); return; }
+            if (r == null) { MessageBox.Show("Select an image area that contains a camera first.", "Export"); return; }
+            if (dtE.Value <= dtS.Value) { MessageBox.Show("The end time must be after the start time."); return; }
             Start(r, dtS.Value, dtE.Value, KindCode(cmbKind.SelectedIndex));
         }
 
@@ -840,7 +849,7 @@ namespace IproNvrTool
         /// <summary>Download rentang yang dipilih di timeline playback.</summary>
         public void Range(CamRef r, DateTime a, DateTime b)
         {
-            if (!AsmApp.Can(Perm.Download)) { MessageBox.Show("Tidak ada hak download."); return; }
+            if (!AsmApp.Can(Perm.Download)) { MessageBox.Show("You do not have permission to export."); return; }
             if (b > DateTime.Now) b = DateTime.Now.AddSeconds(-5);
             if (b <= a) { MessageBox.Show("The selected range is empty or in the future."); return; }
             dtS.Value = a;
@@ -850,7 +859,7 @@ namespace IproNvrTool
 
         public void Quick(CamRef r, DateTime atLocal, bool live)
         {
-            if (!AsmApp.Can(Perm.Download)) { MessageBox.Show("Tidak ada hak download."); return; }
+            if (!AsmApp.Can(Perm.Download)) { MessageBox.Show("You do not have permission to export."); return; }
             AppSettings s = AppSettings.Current;
             DateTime a, b;
             if (live)
@@ -926,9 +935,9 @@ namespace IproNvrTool
             lv.BorderStyle = BorderStyle.None;
             lv.Font = Asm.F(8.5f, false);
             lv.Tag = "nostyle";
-            lv.Columns.Add("Waktu", Asm.S(110));
-            lv.Columns.Add("Sumber", Asm.S(70));
-            lv.Columns.Add("Keterangan", Asm.S(200));
+            lv.Columns.Add("Time", Asm.S(110));
+            lv.Columns.Add("Source", Asm.S(70));
+            lv.Columns.Add("Description", Asm.S(200));
             lv.DoubleClick += delegate
             {
                 if (lv.SelectedItems.Count == 0) return;
@@ -937,7 +946,7 @@ namespace IproNvrTool
             };
             var row = new FlowLayoutPanel();
             row.Dock = DockStyle.Bottom; row.Height = Asm.S(34); row.Tag = "nostyle"; row.Padding = new Padding(Asm.S(4));
-            var clr = new AsmButton(); clr.Label = "Hapus log"; clr.Width = Asm.S(100);
+            var clr = new AsmButton(); clr.Label = "Clear log"; clr.Width = Asm.S(100);
             clr.Click += delegate { IproNvrTool.Events.Clear(kind); Reload(); };
             row.Controls.Add(clr);
             Controls.Add(lv);

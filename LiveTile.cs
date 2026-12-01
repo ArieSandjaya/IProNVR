@@ -162,7 +162,7 @@ namespace IproNvrTool
             BackColor = Theme.Light.Tile;
 
             _lbl = new Label();
-            _lbl.Text = "CAM " + cam + " - menghubungkan...";
+            _lbl.Text = "CAM " + cam + " - connecting...";
             _lbl.Dock = DockStyle.Fill;
             _lbl.ForeColor = Color.White;
             _lbl.BackColor = Asm.Panel2;
@@ -326,7 +326,7 @@ namespace IproNvrTool
                     try { SendStop(); } catch { }
                 }
                 int wait = backoff * 1000 + _rnd.Next(0, 2000);
-                SetTitle("CAM " + Cam + " - terputus, sambung ulang " + (wait / 1000) + " dtk");
+                SetTitle("CAM " + Cam + " - disconnected, reconnecting in " + (wait / 1000) + " s");
                 for (int t = 0; t < wait && !_stop; t += 200) Thread.Sleep(200);
             }
         }
@@ -409,7 +409,7 @@ namespace IproNvrTool
                     }
                 }
 
-                if (!_stop) SetTitle("CAM " + Cam + " - terputus");
+                if (!_stop) SetTitle("CAM " + Cam + " - disconnected");
             }
             catch (Exception ex)
             {
@@ -443,7 +443,7 @@ namespace IproNvrTool
                     h = _pic.Handle;
                 }));
                 Log.Write("CAM " + Cam + ": membuka " + src.Label + " " + StreamSource.MaskUrl(src.Url) + " [LibVLC]");
-                SetTitle("CAM " + Cam + " - menghubungkan RTSP (VLC)...");
+                SetTitle("CAM " + Cam + " - connecting RTSP (VLC)...");
                 opening = true;
                 vp = VlcPlayer.Open(h, src.Url);
                 opening = false;
@@ -520,11 +520,11 @@ namespace IproNvrTool
                 if (exe == null)
                 {
                     Log.Write("CAM " + Cam + ": ffmpeg.exe tidak ditemukan. Letakkan ffmpeg.exe di folder aplikasi, tambahkan ke PATH, atau isi path-nya di tab Koneksi.");
-                    SetTitle("CAM " + Cam + " - butuh ffmpeg.exe");
+                    SetTitle("CAM " + Cam + " - ffmpeg.exe required");
                     return;
                 }
                 Log.Write("CAM " + Cam + ": membuka " + src.Label + " " + StreamSource.MaskUrl(src.Url));
-                SetTitle("CAM " + Cam + " - menghubungkan RTSP...");
+                SetTitle("CAM " + Cam + " - connecting RTSP...");
                 _ffCap = FfmpegFpsCap();
                 _bmpMode = AppSettings.Current.UseBmpFrames && !_bmpFailed;
                 ff = FfmpegPipe.ForRtsp(exe, src.Url, _decodeWidth, "CAM " + Cam, ShowJpeg, !_forceSoftware && HwAccels.Usable, _ffCap, _bmpMode, _bmpMode ? null : (Action<byte[], int, int>)ShowSpan);
@@ -571,7 +571,7 @@ namespace IproNvrTool
                 if (exe == null)
                 {
                     Log.Write("CAM " + Cam + ": ffmpeg.exe tidak ditemukan. Letakkan ffmpeg.exe di folder aplikasi, tambahkan ke PATH, atau isi path-nya di tab Koneksi.");
-                    SetTitle("CAM " + Cam + " - butuh ffmpeg.exe");
+                    SetTitle("CAM " + Cam + " - ffmpeg.exe required");
                     return;
                 }
                 ff = new FfmpegPipe(exe, comp == "H265", _decodeWidth, "CAM " + Cam, ShowJpeg, !_forceSoftware && HwAccels.Usable);
@@ -586,7 +586,7 @@ namespace IproNvrTool
                 using (Stream st = resp.GetResponseStream())
                 {
                     Log.Write("CAM " + Cam + ": " + comp + (string.IsNullOrEmpty(extra) ? "" : " [" + extra + "]") + " HTTP " + (int)resp.StatusCode + ", Content-Type: " + resp.ContentType);
-                    SetTitle("CAM " + Cam + " - menunggu " + comp + "...");
+                    SetTitle("CAM " + Cam + " - waiting for " + comp + "...");
                     var mr = new MultipartReader(st);
                     MultipartPart part;
                     while (!_stop && (part = mr.ReadPart()) != null)

@@ -34,21 +34,21 @@ namespace IproNvrTool
 
         public static readonly Palette Dark = new Palette
         {
-            Bg = Color.FromArgb(10, 15, 13),
-            Surface = Color.FromArgb(18, 29, 23),
-            Text = Color.FromArgb(214, 224, 218),
-            Muted = Color.FromArgb(135, 152, 143),
-            Accent = Color.FromArgb(5, 150, 105),
-            AccentHover = Color.FromArgb(52, 211, 153),
-            Border = Color.FromArgb(42, 62, 52),
-            Hover = Color.FromArgb(32, 50, 40),
-            HeaderBg = Color.FromArgb(24, 38, 30),
-            SelRow = Color.FromArgb(14, 66, 48),
-            AltRow = Color.FromArgb(20, 32, 26),
-            Console = Color.FromArgb(7, 11, 9),
-            ConsoleText = Color.FromArgb(190, 200, 215),
-            Danger = Color.FromArgb(224, 122, 95),
-            Tile = Color.FromArgb(14, 22, 18)
+            Bg = Color.FromArgb(31, 31, 31),
+            Surface = Color.FromArgb(42, 44, 46),
+            Text = Color.FromArgb(230, 230, 230),
+            Muted = Color.FromArgb(150, 150, 150),
+            Accent = Color.FromArgb(70, 112, 141),
+            AccentHover = Color.FromArgb(94, 146, 185),
+            Border = Color.FromArgb(70, 72, 74),
+            Hover = Color.FromArgb(62, 69, 74),
+            HeaderBg = Color.FromArgb(32, 36, 39),
+            SelRow = Color.FromArgb(70, 112, 141),
+            AltRow = Color.FromArgb(37, 37, 37),
+            Console = Color.FromArgb(18, 18, 18),
+            ConsoleText = Color.FromArgb(200, 204, 208),
+            Danger = Color.FromArgb(224, 96, 80),
+            Tile = Color.FromArgb(24, 24, 24)
         };
 
         static Font _ui;

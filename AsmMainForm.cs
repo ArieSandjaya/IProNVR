@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace IproNvrTool
 {
-    /// <summary>Tombol jendela (minimize / restore / close) bergaya ASM300, digambar sendiri.</summary>
+    /// <summary>Tombol jendela (minimize / restore / close), digambar sendiri.</summary>
     public class WinButton : Control
     {
         public enum Kind { Min, Max, Restore, Close }
@@ -25,7 +25,7 @@ namespace IproNvrTool
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(hot ? (K == Kind.Close ? Color.FromArgb(196, 43, 28) : Asm.BarHot) : Asm.Bg);
+            g.Clear(hot ? (K == Kind.Close ? Color.FromArgb(196, 43, 28) : Asm.BarHot) : Asm.Chrome);
             using (var p = new Pen(Asm.Text, Math.Max(1.5f, Asm.S(2) * 0.75f)))
             {
                 int cx = Width / 2, cy = Height / 2, d = Asm.S(6);
@@ -56,35 +56,49 @@ namespace IproNvrTool
         }
     }
 
-    /// <summary>Logo teks di kiri baris tab (ala "Video Surveillance Software / ASM300 Series").</summary>
-    public class BrandLogo : Control
+    /// <summary>Baris judul gaya Smart Client: ikon dan nama aplikasi di kiri, tanggal/jam di tengah.</summary>
+    public class TitleStrip : Control
     {
-        public BrandLogo()
+        readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+        Image appIcon;
+
+        public TitleStrip()
         {
-            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
             Tag = "nostyle";
+            try { Icon ic = AppIcon.Get(); if (ic != null) using (var small = new Icon(ic, 16, 16)) appIcon = small.ToBitmap(); }
+            catch { }
+            timer.Interval = 1000;
+            timer.Tick += delegate { Invalidate(); };
+            timer.Start();
         }
 
-        static void Spaced(Graphics g, string t, Font f, Brush b, float x, float y, float sp)
+        public static string Title
         {
-            foreach (char c in t)
-            {
-                g.DrawString(c.ToString(), f, b, x, y, StringFormat.GenericTypographic);
-                x += g.MeasureString(c.ToString(), f, 1000, StringFormat.GenericTypographic).Width + sp;
-                if (c == ' ') x += sp;
-            }
+            get { return string.IsNullOrWhiteSpace(AppSettings.Current.AppTitle) ? "IPRONVR" : AppSettings.Current.AppTitle; }
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(Asm.Bg);
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using (var b = new SolidBrush(Color.White))
-            {
-                Spaced(g, AppSettings.Current.AppSubtitle ?? "", Asm.F(9f, true), b, Asm.S(16), Asm.S(7), 1.2f);
-                Spaced(g, string.IsNullOrWhiteSpace(AppSettings.Current.AppTitle) ? "IPRONVR Series" : AppSettings.Current.AppTitle, Asm.F(17f, true), b, Asm.S(16), Asm.S(19), 2f);
-            }
+            g.Clear(Asm.Chrome);
+            int x = Asm.S(10);
+            if (appIcon != null) { g.DrawImage(appIcon, x, (Height - 16) / 2, 16, 16); x += 16 + Asm.S(8); }
+            string sub = AppSettings.Current.AppSubtitle ?? "";
+            string t = Title + (sub.Trim().Length > 0 ? "  -  " + sub.Trim() : "");
+            string clock = Asm.FormatTime(DateTime.Now);
+            Size cs = TextRenderer.MeasureText(g, clock, Asm.F(9.5f, false));
+            int cx = (Width - cs.Width) / 2;
+            TextRenderer.DrawText(g, t, Asm.F(9.5f, false), new Rectangle(x, 0, Math.Max(0, cx - x - Asm.S(12)), Height), Asm.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, clock, Asm.F(9.5f, false), new Rectangle(cx, 0, cs.Width, Height), Asm.Muted,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { timer.Dispose(); if (appIcon != null) { appIcon.Dispose(); appIcon = null; } }
+            base.Dispose(disposing);
         }
     }
 
@@ -103,13 +117,13 @@ namespace IproNvrTool
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(Asm.S(320), Asm.S(170));
             BackColor = Asm.Panel;
-            var l1 = new Label(); l1.Text = "Nama user"; l1.Left = Asm.S(16); l1.Top = Asm.S(16); l1.AutoSize = true; l1.ForeColor = Asm.Text;
+            var l1 = new Label(); l1.Text = "User name"; l1.Left = Asm.S(16); l1.Top = Asm.S(16); l1.AutoSize = true; l1.ForeColor = Asm.Text;
             txtName.Left = Asm.S(16); txtName.Top = Asm.S(38); txtName.Width = Asm.S(286);
             var l2 = new Label(); l2.Text = "Password"; l2.Left = Asm.S(16); l2.Top = Asm.S(68); l2.AutoSize = true; l2.ForeColor = Asm.Text;
             txtPass.Left = Asm.S(16); txtPass.Top = Asm.S(90); txtPass.Width = Asm.S(286); txtPass.UseSystemPasswordChar = true;
             var ok = new Button(); ok.Text = "Login"; ok.Left = Asm.S(16); ok.Top = Asm.S(124); ok.Width = Asm.S(110);
             ok.Click += delegate { Try(); };
-            var cancel = new Button(); cancel.Text = "Keluar"; cancel.Left = Asm.S(140); cancel.Top = Asm.S(124); cancel.Width = Asm.S(110);
+            var cancel = new Button(); cancel.Text = "Exit"; cancel.Left = Asm.S(140); cancel.Top = Asm.S(124); cancel.Width = Asm.S(110);
             cancel.DialogResult = DialogResult.Cancel;
             Controls.AddRange(new Control[] { l1, txtName, l2, txtPass, ok, cancel });
             AcceptButton = ok;
@@ -122,7 +136,7 @@ namespace IproNvrTool
             UserRec u = null;
             try { u = AsmDb.Login(txtName.Text.Trim(), txtPass.Text); }
             catch (Exception ex) { MessageBox.Show(ex.Message); return; }
-            if (u == null) { MessageBox.Show("Nama user atau password salah.", "Login"); txtPass.Text = ""; return; }
+            if (u == null) { MessageBox.Show("Incorrect user name or password.", "Login"); txtPass.Text = ""; return; }
             User = u;
             DialogResult = DialogResult.OK;
         }
@@ -148,7 +162,7 @@ namespace IproNvrTool
             t.Padding = new Padding(Asm.S(10), Asm.S(6), Asm.S(30), 0);
             t.Font = Asm.F(9f, false);
             t.Text = (alarm ? "ALARM" : (kind == IproNvrTool.Events.Device ? "DEVICE ERROR" : "NETWORK ERROR")) + "   " + Asm.FormatTime(e.Time) + "\r\n" + e.Source + "\r\n" + e.Text;
-            var x = new AsmButton(AsmIcon.Close, "Tutup", delegate { Close(); });
+            var x = new AsmButton(AsmIcon.Close, "Close", delegate { Close(); });
             x.Size = new Size(Asm.S(24), Asm.S(24));
             x.Location = new Point(Width - Asm.S(28), Asm.S(4));
             x.Borderless = true;
@@ -186,13 +200,16 @@ namespace IproNvrTool
         }
     }
 
-    /// <summary>Jendela utama bergaya ASM300: bar judul dengan ikon Live/Map/Search/Setting + tab, menu ≡, dan jendela di tab.</summary>
+    /// <summary>Jendela utama gaya XProtect Smart Client: baris judul, baris tab (Live, Playback, Sequence Explorer, Map, lalu Setup /
+    /// jendela live tambahan), tombol Help / Log out / More di kanan.</summary>
     public class AsmMainForm : Form
     {
-        readonly Panel titleBar = new Panel();
+        const string TabLive = "opLive", TabPlayback = "opPlayback";
+        readonly Panel tabRow = new Panel();
         readonly Panel host = new Panel();
         readonly AsmTabStrip strip = new AsmTabStrip();
         readonly Label lblUser = new Label();
+        string current = "operation";
         readonly Dictionary<string, Control> views = new Dictionary<string, Control>();
         readonly Dictionary<string, Form> detached = new Dictionary<string, Form>();
         OperationView op;
@@ -215,8 +232,8 @@ namespace IproNvrTool
 
         public AsmMainForm()
         {
-            Text = string.IsNullOrWhiteSpace(AppSettings.Current.AppTitle) ? "IPRONVR" : AppSettings.Current.AppTitle;
-            FormBorderStyle = FormBorderStyle.None;      // bilah judul digambar sendiri (topBar)
+            Text = TitleStrip.Title;
+            FormBorderStyle = FormBorderStyle.None;      // baris judul digambar sendiri (TitleStrip)
             if (AppIcon.Get() != null) base.Icon = AppIcon.Get();
             Width = 1480;
             Height = 900;
@@ -226,46 +243,23 @@ namespace IproNvrTool
             KeyPreview = true;
             UiSmooth.Attach(this);
 
-            titleBar.Dock = DockStyle.Top;
-            titleBar.Height = Asm.S(40);
-            titleBar.BackColor = Asm.Bg;
-            titleBar.Tag = "nostyle";
             host.Dock = DockStyle.Fill;
             host.BackColor = Asm.Bg;
             host.Tag = "nostyle";
-            Controls.Add(host);
-            Controls.Add(titleBar);
 
-            strip.TabSelected += delegate(string k) { ShowView(k); };
-            strip.TabClosed += delegate(string k) { CloseView(k); };
-            strip.TabDetach += delegate(string k) { Detach(k); };
-
-            // ---- bilah paling atas: menu, ikon window, kolom seret, tombol jendela ----
-            var topBar = new Panel();
-            topBar.Dock = DockStyle.Top;
-            topBar.Height = Asm.S(50);
-            topBar.BackColor = Asm.Bg;
-            topBar.Tag = "nostyle";
-            this.topBar = topBar;
-
-            var menuBtn = new AsmButton(AsmIcon.Menu, "Menu", null);
-            menuBtn.Borderless = true; menuBtn.Size = new Size(Asm.S(48), Asm.S(50)); menuBtn.Location = new Point(0, 0);
-            menuBtn.Click += delegate { ShowMenu(menuBtn); };
-
+            // ---- baris judul: nama aplikasi, jam, tombol jendela ----
+            var title = new TitleStrip();
+            title.Dock = DockStyle.Top;
+            title.Height = Asm.S(32);
+            topBar = title;
             var wClose = new WinButton(WinButton.Kind.Close); wClose.Dock = DockStyle.Right; wClose.Width = Asm.S(44);
             wClose.Click += delegate { Close(); };
             wMax = new WinButton(WinButton.Kind.Max); wMax.Dock = DockStyle.Right; wMax.Width = Asm.S(44);
             wMax.Click += delegate { ToggleMaximize(); };
             var wMin = new WinButton(WinButton.Kind.Min); wMin.Dock = DockStyle.Right; wMin.Width = Asm.S(44);
             wMin.Click += delegate { WindowState = FormWindowState.Minimized; };
-
-            lblUser.Dock = DockStyle.Right;
-            lblUser.Width = Asm.S(130);
-            lblUser.ForeColor = Asm.Text;
-            lblUser.TextAlign = ContentAlignment.MiddleRight;
-            lblUser.Tag = "nostyle";
-
-            var drag = new Panel(); drag.Dock = DockStyle.Fill; drag.Tag = "nostyle"; drag.BackColor = Asm.Bg;
+            // urutan Dock kanan: yang ditambah terakhir paling kanan
+            title.Controls.Add(wMin); title.Controls.Add(wMax); title.Controls.Add(wClose);
             MouseEventHandler dragDown = delegate(object o, MouseEventArgs e)
             {
                 if (e.Button != MouseButtons.Left) return;
@@ -273,47 +267,59 @@ namespace IproNvrTool
                 if (WindowState == FormWindowState.Maximized) return;
                 NativeMove(Handle);
             };
-            drag.MouseDown += dragDown; lblUser.MouseDown += dragDown;
+            title.MouseDown += dragDown;
+            SetupView.SettingsApplied += delegate { OnUi(delegate { title.Invalidate(); Text = TitleStrip.Title; }); };
 
-            var iconRow = new FlowLayoutPanel();
-            iconRow.Location = new Point(Asm.S(98), 0);
-            iconRow.Size = new Size(Asm.S(4 * 60 + 10), Asm.S(50));
-            iconRow.Padding = new Padding(0, Asm.S(7), 0, 0);
-            iconRow.Tag = "nostyle";
-            iconRow.Controls.Add(Icon(AsmIcon.Live, "Live window", "live"));
-            iconRow.Controls.Add(Icon(AsmIcon.Map, "Map window", "map"));
-            iconRow.Controls.Add(Icon(AsmIcon.Setting, "Setup window", "setup"));
-            iconRow.Controls.Add(Icon(AsmIcon.Search, "Search window", "search"));
-
-            topBar.Controls.Add(drag);
-            topBar.Controls.Add(lblUser);
-            topBar.Controls.Add(wMin); topBar.Controls.Add(wMax); topBar.Controls.Add(wClose);
-            // urutan Dock kanan: yang ditambah terakhir paling kanan
-            drag.Controls.Add(menuBtn); drag.Controls.Add(iconRow);
-            menuBtn.BringToFront();
-
-            strip.Dock = DockStyle.None;
-            var logo = new BrandLogo();
-            SetupView.SettingsApplied += delegate { OnUi(delegate { logo.Invalidate(); Text = string.IsNullOrWhiteSpace(AppSettings.Current.AppTitle) ? "IPRONVR" : AppSettings.Current.AppTitle; }); };
-            logo.SetBounds(0, 0, Asm.S(398), Asm.S(53));
-            titleBar.Controls.Add(strip);
-            titleBar.Controls.Add(logo);
-            titleBar.Height = Asm.S(53);
-            strip.Height = Asm.S(53);
-            Action fitStrip = delegate { strip.SetBounds(Asm.S(400), 0, Math.Max(0, titleBar.Width - Asm.S(400)), titleBar.Height); };
-            titleBar.Resize += delegate { fitStrip(); };
-            fitStrip();
-            titleBar.Paint += delegate(object o, PaintEventArgs pe)
+            // ---- baris tab, dengan nama user, Help, Log out, More di kanan ----
+            tabRow.Dock = DockStyle.Top;
+            tabRow.Height = Asm.S(40);
+            tabRow.BackColor = Asm.Chrome;
+            tabRow.Tag = "nostyle";
+            strip.Dock = DockStyle.Fill;
+            var right = new Panel(); right.Dock = DockStyle.Right; right.Tag = "nostyle"; right.BackColor = Asm.Border;
+            right.Padding = new Padding(0, 0, 0, 1);              // garis bawah menyambung dengan baris tab
+            right.Width = Asm.S(130 + 3 * 40 + 8);
+            lblUser.Dock = DockStyle.Fill;
+            lblUser.ForeColor = Asm.Text;
+            lblUser.Font = Asm.F(9.5f, false);
+            lblUser.TextAlign = ContentAlignment.MiddleRight;
+            lblUser.Tag = "nostyle";
+            lblUser.BackColor = Asm.Chrome;
+            lblUser.AutoEllipsis = true;
+            var icons = new FlowLayoutPanel(); icons.Dock = DockStyle.Right; icons.Width = Asm.S(3 * 40 + 8); icons.WrapContents = false;
+            icons.Padding = new Padding(Asm.S(4), Asm.S(4), 0, 0); icons.Tag = "nostyle"; icons.BackColor = Asm.Chrome;
+            icons.Controls.Add(TopIcon(AsmIcon.Help, "Help", delegate { ShowHelp(); }));
+            icons.Controls.Add(TopIcon(AsmIcon.Key, "Log out", delegate
             {
-                if (titleBar.Width > 2)
-                    using (var gb = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, titleBar.Height - 2, titleBar.Width, 2),
-                        Color.FromArgb(5, 150, 105), Color.FromArgb(212, 165, 116), 0f))
-                        pe.Graphics.FillRectangle(gb, 0, titleBar.Height - 2, titleBar.Width, 2);
-            };
-            Controls.Add(topBar);
+                if (AsmApp.User != null && MessageBox.Show(this, "Log out " + AsmApp.User.Name + "?", "Log out", MessageBoxButtons.YesNo) == DialogResult.Yes) Logout();
+            }));
+            AsmButton more = null;
+            more = TopIcon(AsmIcon.ChevronDown, "More", delegate { ShowMenu(more); });
+            icons.Controls.Add(more);
+            right.Controls.Add(lblUser);
+            right.Controls.Add(icons);
+            lblUser.MouseDown += dragDown;
+            tabRow.Controls.Add(strip);
+            tabRow.Controls.Add(right);
+
+            Controls.Add(host);
+            Controls.Add(tabRow);
+            Controls.Add(title);          // ditambah terakhir: paling atas
+
+            AddTab(TabLive, "Live", false, false);
+            AddTab(TabPlayback, "Playback", false, false);
+            AddTab("search", "Sequence Explorer", false, AppSettings.Current.SeparateTab);
+            AddTab("map", "Map", false, AppSettings.Current.SeparateTab);
+            strip.TabSelected += delegate(string k) { OnTab(k); };
+            strip.TabClosed += delegate(string k) { CloseView(k); };
+            strip.TabDetach += delegate(string k) { Detach(k); };
 
             op = new OperationView();
-            AddView("operation", "Operation window", op, false);
+            views["operation"] = op;
+            op.Dock = DockStyle.Fill;
+            host.Controls.Add(op);
+            op.TabModeChanged += delegate { if (current == "operation") strip.Select(OpTab); };
+            ShowOperation();
 
             AsmApp.ShowCamera = delegate(NvrRecord nvr, CameraRecord cam)
             {
@@ -365,16 +371,16 @@ namespace IproNvrTool
                 GroupRec gg = g;
                 if (screens.Length <= 1)
                 {
-                    if (n.HasChildren) { var oi = new ToolStripMenuItem("Buka group ini"); oi.Click += delegate { open(gg, Screen.PrimaryScreen); }; target.Add(oi); target.Add(new ToolStripSeparator()); }
+                    if (n.HasChildren) { var oi = new ToolStripMenuItem("Open this view"); oi.Click += delegate { open(gg, Screen.PrimaryScreen); }; target.Add(oi); target.Add(new ToolStripSeparator()); }
                     else item.Click += delegate { open(gg, Screen.PrimaryScreen); };
                 }
                 else
                 {
-                    ToolStripMenuItem holder = n.HasChildren ? new ToolStripMenuItem("Buka group ini") : item;
+                    ToolStripMenuItem holder = n.HasChildren ? new ToolStripMenuItem("Open this view") : item;
                     for (int si = 0; si < screens.Length; si++)
                     {
                         Screen sc = screens[si];
-                        var li = new ToolStripMenuItem("Layar " + (si + 1) + (sc.Primary ? " (utama)" : ""));
+                        var li = new ToolStripMenuItem("Screen " + (si + 1) + (sc.Primary ? " (primary)" : ""));
                         li.Click += delegate { open(gg, sc); };
                         holder.DropDownItems.Add(li);
                     }
@@ -405,12 +411,13 @@ namespace IproNvrTool
             if (InvokeRequired) BeginInvoke(a); else a();
         }
 
-        AsmButton Icon(AsmIcon ic, string tip, string key)
+        AsmButton TopIcon(AsmIcon ic, string tip, EventHandler click)
         {
-            var b = new AsmButton(ic, tip, delegate { OpenWindow(key); });
-            b.Size = new Size(Asm.S(60), Asm.S(36));
+            var b = new AsmButton(ic, tip, click);
+            b.Size = new Size(Asm.S(38), Asm.S(32));
+            b.IconPad = Asm.S(8);
             b.Borderless = true;
-            b.Margin = new Padding(0);
+            b.Margin = new Padding(0, 0, Asm.S(2), 0);
             return b;
         }
 
@@ -421,21 +428,42 @@ namespace IproNvrTool
 
         // ---------- tab / view ----------
 
+        string OpTab { get { return op.PlaybackTab ? TabPlayback : TabLive; } }
+
+        void AddTab(string key, string title, bool closable, bool detachable)
+        {
+            var t = new AsmTab();
+            t.Key = key; t.Title = title; t.Closable = closable; t.Detachable = detachable;
+            strip.Add(t);
+        }
+
+        void OnTab(string key)
+        {
+            if (key == TabLive) { ShowOperation(); op.GoLive(); }
+            else if (key == TabPlayback) { ShowOperation(); op.GoPlayback(); }
+            else OpenWindow(key);
+        }
+
+        void ShowOperation()
+        {
+            ShowView("operation");
+            strip.Select(OpTab);
+        }
+
         void AddView(string key, string title, Control view, bool closable)
         {
             views[key] = view;
             view.Dock = DockStyle.Fill;
             view.Visible = false;
             host.Controls.Add(view);
-            var t = new AsmTab();
-            t.Key = key; t.Title = title; t.Closable = closable; t.Detachable = closable && AppSettings.Current.SeparateTab;
-            strip.Add(t);
+            if (!strip.Has(key)) AddTab(key, title, closable, closable && AppSettings.Current.SeparateTab);
             strip.Select(key);
             ShowView(key);
         }
 
         void ShowView(string key)
         {
+            current = key;
             foreach (KeyValuePair<string, Control> kv in views)
                 if (kv.Value.Parent == host) kv.Value.Visible = kv.Key == key;
             Control v;
@@ -444,31 +472,35 @@ namespace IproNvrTool
 
         void Activate(string key)
         {
+            if (key == "operation") { ShowOperation(); return; }
             if (detached.ContainsKey(key)) { detached[key].Activate(); return; }
             if (!views.ContainsKey(key)) return;
             strip.Select(key);
             ShowView(key);
         }
 
+        static bool IsFixedTab(string key) { return key == TabLive || key == TabPlayback || key == "search" || key == "map"; }
+
         void CloseView(string key)
         {
             Control v;
-            if (!views.TryGetValue(key, out v) || key == "operation") return;
+            if (!views.TryGetValue(key, out v) || key == "operation" || IsFixedTab(key)) return;
             strip.Remove(key);
             views.Remove(key);
             host.Controls.Remove(v);
             v.Dispose();
-            strip.Select("operation");
-            ShowView("operation");
+            ShowOperation();
         }
 
         void Detach(string key)
         {
+            if (key == TabLive || key == TabPlayback) return;
+            if ((key == "search" || key == "map") && !views.ContainsKey(key) && !detached.ContainsKey(key)) OpenWindow(key);
             Control v;
-            if (!views.TryGetValue(key, out v) || key == "operation") return;
+            if (!views.TryGetValue(key, out v) || detached.ContainsKey(key)) return;
             string title = "";
             foreach (AsmTab t in strip.Tabs) if (t.Key == key) title = t.Title;
-            strip.Remove(key);
+            if (!IsFixedTab(key)) strip.Remove(key);       // tab tetap (Sequence Explorer, Map) tinggal di baris tab
             host.Controls.Remove(v);
             var f = new AsmWindow(title + " - AMAN 300", AppIcon.Get());
             v.Visible = true;
@@ -481,8 +513,7 @@ namespace IproNvrTool
                 v.Dispose();
             };
             f.Show();
-            strip.Select("operation");
-            ShowView("operation");
+            ShowOperation();
         }
 
         public void OpenWindow(string key)
@@ -491,34 +522,34 @@ namespace IproNvrTool
             if (key == "operation") { Activate("operation"); return; }
             if (key == "live")
             {
-                if (!AsmApp.Can(Perm.Live)) { MessageBox.Show("Tidak ada hak Live."); return; }
+                if (!AsmApp.Can(Perm.Live)) { MessageBox.Show("You do not have live permission."); return; }
                 for (int i = 1; i <= 4; i++)
                 {
                     string k = "live" + i;
                     if (views.ContainsKey(k)) continue;
-                    if (s.ConfirmBeforeLive && MessageBox.Show("Buka Live window?", "Live", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                    if (s.ConfirmBeforeLive && MessageBox.Show("Open another live window?", "Live", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
                     var lv = new LiveView(i);
-                    AddView(k, "Live " + i, lv, true);
+                    AddView(k, "Window " + i, lv, true);
                     lv.ApplyStartup();
                     return;
                 }
-                MessageBox.Show("Live window maksimum 4.");
+                MessageBox.Show("You can open up to 4 live windows.");
                 return;
             }
             if (views.ContainsKey(key) || detached.ContainsKey(key)) { Activate(key); return; }
             if (key == "map")
             {
-                if (s.ConfirmBeforeLive && MessageBox.Show("Buka Map window?", "Map", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-                AddView("map", "Map", new MapView(), true);
+                if (s.ConfirmBeforeLive && MessageBox.Show("Open the map?", "Map", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                AddView("map", "Map", new MapView(), false);
             }
             else if (key == "search")
             {
-                if (!AsmApp.Can(Perm.Playback)) { MessageBox.Show("Tidak ada hak playback."); return; }
-                AddView("search", "Search", new SearchView(), true);
+                if (!AsmApp.Can(Perm.Playback)) { MessageBox.Show("You do not have playback permission."); return; }
+                AddView("search", "Sequence Explorer", new SearchView(), false);
             }
             else if (key == "setup")
             {
-                if (!AsmApp.Can(Perm.Setup)) { MessageBox.Show("Tidak ada hak Setup."); return; }
+                if (!AsmApp.Can(Perm.Setup)) { MessageBox.Show("You do not have setup permission."); return; }
                 AddView("setup", "Setup", new SetupView(), true);
             }
         }
@@ -528,6 +559,9 @@ namespace IproNvrTool
         void ShowMenu(Control anchor)
         {
             ContextMenuStrip m = Asm.Menu();
+            Asm.Item(m, "New live window", delegate { OpenWindow("live"); });
+            Asm.Item(m, "Setup", delegate { OpenWindow("setup"); });
+            m.Items.Add(new ToolStripSeparator());
             ToolStripMenuItem mag = new ToolStripMenuItem("Display magnification");
             foreach (int pct in new int[] { 75, 100, 125, 150, 175, 200 })
             {
@@ -536,74 +570,75 @@ namespace IproNvrTool
                 {
                     AppSettings.Current.AsmMagnification = p;
                     try { AppSettings.Current.Save(); } catch { }
-                    MessageBox.Show("Ukuran tampilan " + p + "% berlaku setelah aplikasi dibuka ulang.");
+                    MessageBox.Show("Display size " + p + "% applies after you restart the application.");
                 });
                 it.Checked = AppSettings.Current.AsmMagnification == p;
             }
             m.Items.Add(mag);
-            Asm.Item(m, "Display setups...", delegate { OpenWindow("setup"); });
             if (ServerLink.Enabled)
-                Asm.Item(m, "Periksa pembaruan dari server", delegate
+                Asm.Item(m, "Check for updates from server", delegate
                 {
                     System.Threading.Tasks.Task.Run(delegate { bool ch; string r = ServerLink.CheckNow(out ch); return new KeyValuePair<bool, string>(ch, r); })
                         .ContinueWith(t => OnUi(delegate
                         {
-                            if (t.IsFaulted) { MessageBox.Show(t.Exception.GetBaseException().Message, "Server konfigurasi"); return; }
+                            if (t.IsFaulted) { MessageBox.Show(t.Exception.GetBaseException().Message, "Configuration server"); return; }
                             if (t.Result.Key) op.RefreshFromSettings();
-                            MessageBox.Show(t.Result.Value, "Server konfigurasi");
+                            MessageBox.Show(t.Result.Value, "Configuration server");
                         }));
                 });
-            Asm.Item(m, fullScreen ? "Keluar layar penuh (F11)" : "Full screen (F11)", delegate { ToggleFull(); });
+            Asm.Item(m, fullScreen ? "Exit full screen (F11)" : "Full screen (F11)", delegate { ToggleFull(); });
             m.Items.Add(new ToolStripSeparator());
 
-            ToolStripMenuItem mz = new ToolStripMenuItem("Mosaic GPU (NVIDIA / Intel, uji coba)");
+            ToolStripMenuItem mz = new ToolStripMenuItem("Mosaic GPU (NVIDIA / Intel, experimental)");
             List<GroupRec> mgroups;
             try { mgroups = AsmDb.ListGroups(); } catch { mgroups = new List<GroupRec>(); }
             Screen[] mscreens = Screen.AllScreens;
             AddGroupMenus(mz, mgroups, mscreens, OpenMosaic);
-            if (mgroups.Count == 0) Asm.Sub(mz, "(belum ada group)", delegate { });
+            if (mgroups.Count == 0) Asm.Sub(mz, "(no views yet)", delegate { });
             m.Items.Add(mz);
 
-            ToolStripMenuItem mv = new ToolStripMenuItem("Multiview lama (jendela terpisah, dekode CPU)");
-            Asm.Sub(mv, "Multiview baru...", delegate { MultiviewForm.CreateNew(); });
+            ToolStripMenuItem mv = new ToolStripMenuItem("Classic multiview (separate window, CPU decoding)");
+            Asm.Sub(mv, "New multiview...", delegate { MultiviewForm.CreateNew(); });
             foreach (string nm in MultiviewForm.ListNames())
             {
                 string n = nm;
-                Asm.Sub(mv, n + (MultiviewForm.IsOpen(n) ? "   (terbuka)" : ""), delegate { MultiviewForm.OpenNamed(n); });
+                Asm.Sub(mv, n + (MultiviewForm.IsOpen(n) ? "   (open)" : ""), delegate { MultiviewForm.OpenNamed(n); });
             }
-            Asm.Sub(mv, "Tutup semua multiview", delegate { MultiviewForm.CloseAll(); });
+            Asm.Sub(mv, "Close all multiviews", delegate { MultiviewForm.CloseAll(); });
             m.Items.Add(mv);
-            ToolStripMenuItem md = new ToolStripMenuItem("Wall Direct3D (dekode GPU)");
+            ToolStripMenuItem md = new ToolStripMenuItem("Direct3D wall (GPU decoding)");
             AddGroupMenus(md, mgroups, mscreens, OpenD3d);
-            if (mgroups.Count == 0) Asm.Sub(md, "(belum ada group)", delegate { });
+            if (mgroups.Count == 0) Asm.Sub(md, "(no views yet)", delegate { });
             m.Items.Add(md);
 
-            Asm.Item(m, "Tampilan klasik (alat lama)", delegate
+            Asm.Item(m, "Classic tools", delegate
             {
                 var f = new MainForm();
                 f.Show();
             });
             m.Items.Add(new ToolStripSeparator());
-            Asm.Item(m, "Tutup semua notifikasi", delegate { NotifyForm.CloseAll(); });
+            Asm.Item(m, "Close all notifications", delegate { NotifyForm.CloseAll(); });
             Asm.Item(m, "Version", delegate
             {
-                MessageBox.Show("AMAN 300 - tampilan bergaya ASM300 (v7.80)\nBackend: CGI Interface i-PRO v1.3R1\nFitur ASM300 yang tidak punya CGI (pencarian event REC/VMD/wajah, heat map, decoder, license, dewarp fisheye) tidak tersedia.", "Version");
+                MessageBox.Show("AMAN 300 - XProtect Smart Client style interface\nBackend: i-PRO CGI Interface v1.3R1, Dahua, Hikvision", "Version");
             });
-            Asm.Item(m, "Help", delegate
-            {
-                string readme = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "README.md");
-                try { if (System.IO.File.Exists(readme)) System.Diagnostics.Process.Start(readme); else MessageBox.Show("README.md tidak ditemukan."); }
-                catch (Exception ex) { MessageBox.Show(ex.Message); }
-            });
+            Asm.Item(m, "Help", delegate { ShowHelp(); });
             m.Items.Add(new ToolStripSeparator());
-            ToolStripMenuItem lo = Asm.Item(m, "Logout", delegate { Logout(); });
+            ToolStripMenuItem lo = Asm.Item(m, "Log out", delegate { Logout(); });
             lo.Enabled = AsmApp.User != null;
             Asm.Item(m, "Exit", delegate { Close(); });
             Asm.StyleMenu(m);
             m.Show(anchor, new Point(0, anchor.Height));
         }
 
-        Panel topBar;
+        void ShowHelp()
+        {
+            string readme = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "README.md");
+            try { if (System.IO.File.Exists(readme)) System.Diagnostics.Process.Start(readme); else MessageBox.Show("README.md was not found."); }
+            catch (Exception ex) { MessageBox.Show(ex.Message); }
+        }
+
+        Control topBar;
         WinButton wMax;
 
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -698,7 +733,7 @@ namespace IproNvrTool
             try
             {
                 op.StopSequence();
-                op.ExitPlayback();
+                op.GoLive();
                 AsmApp.User = null;
                 UpdateUser();
                 if (!AppSettings.Current.RequireLogin) return;
