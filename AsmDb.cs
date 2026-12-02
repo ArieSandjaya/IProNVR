@@ -94,6 +94,15 @@ CREATE TABLE IF NOT EXISTS fisheye (
     cam_url    TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (nvr_id, channel)
 );
+CREATE TABLE IF NOT EXISTS bookmark (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    nvr_id    INTEGER NOT NULL,
+    channel   INTEGER NOT NULL,
+    utc_ticks INTEGER NOT NULL,
+    name      TEXT NOT NULL DEFAULT '',
+    owner     TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_bookmark_cam ON bookmark (nvr_id, channel, utc_ticks);
 CREATE TABLE IF NOT EXISTS view_state (
     name    TEXT PRIMARY KEY,
     layout  TEXT NOT NULL DEFAULT '',
@@ -149,6 +158,14 @@ CREATE TABLE IF NOT EXISTS view_state (
         public long Id;
         public string Name = "";
         public List<CamRef> Cams = new List<CamRef>();
+    }
+
+    public class BookmarkRec
+    {
+        public long Id, NvrId;
+        public int Channel;
+        public DateTime Utc;
+        public string Name = "";
     }
 
     public class GroupRec
@@ -503,6 +520,26 @@ CREATE TABLE IF NOT EXISTS view_state (
             List<Row> rows = Rows("SELECT * FROM grp WHERE id = @id", "@id", id);
             return rows.Count == 0 ? null : LoadGroup(rows[0]);
         }
+
+        // ---------- bookmark (disimpan lokal di database aplikasi; tidak ikut sinkron server) ----------
+
+        public static List<BookmarkRec> ListBookmarks(long nvrId, int channel)
+        {
+            var list = new List<BookmarkRec>();
+            foreach (Row r in Rows("SELECT * FROM bookmark WHERE nvr_id = @n AND channel = @c ORDER BY utc_ticks", "@n", nvrId, "@c", channel))
+                list.Add(new BookmarkRec { Id = r.L("id"), NvrId = r.L("nvr_id"), Channel = r.I("channel"), Utc = new DateTime(r.L("utc_ticks"), DateTimeKind.Utc), Name = r.S("name") });
+            return list;
+        }
+
+        public static long AddBookmark(long nvrId, int channel, DateTime utc, string name)
+        {
+            return Exec("INSERT INTO bookmark (nvr_id, channel, utc_ticks, name, owner) VALUES (@n, @c, @t, @m, @o)",
+                "@n", nvrId, "@c", channel, "@t", utc.ToUniversalTime().Ticks, "@m", name ?? "", "@o", AsmApp.UserKey);
+        }
+
+        public static void RenameBookmark(long id, string name) { Exec("UPDATE bookmark SET name = @m WHERE id = @id", "@m", name ?? "", "@id", id); }
+
+        public static void DeleteBookmark(long id) { Exec("DELETE FROM bookmark WHERE id = @id", "@id", id); }
 
         public static long SaveGroup(GroupRec g)
         {

@@ -149,11 +149,18 @@ namespace IproNvrTool
         string hotId = "", downId = "";
         bool seeking, seekForward;
         DateTime seekFrom;
+        // bookmark kamera terpilih
+        List<BookmarkRec> marks = new List<BookmarkRec>();
+        long markNvr; int markCh;
+        public IList<BookmarkRec> Bookmarks { get { return marks; } }
+        public event Action BookmarksChanged;
+
         int seekStarted, jumpedAt;
         DateTime? jumpedTo;             // hasil lompatan urutan terakhir
         string notice = "";
         int noticeUntil;
         readonly ContextMenuStrip menu, speedMenu, skipMenu, legendMenu;
+        ToolStripMenuItem miAddMark, miPrevMark, miNextMark, miMarks;
         readonly ToolTip tips = new ToolTip();
         readonly Timer scrollTimer = new Timer();
         readonly Timer shuttleTimer = new Timer();
@@ -200,6 +207,17 @@ namespace IproNvrTool
             Asm.Item(menu, "Set range end here", delegate { SetSel(false); });
             Asm.Item(menu, "Export selected range...", delegate { DoExport(); });
             Asm.Item(menu, "Clear range", delegate { ClearSel(); });
+            menu.Items.Add(new ToolStripSeparator());
+            miAddMark = Asm.Item(menu, "Add bookmark here...", delegate { AddBookmark(menuTime); });
+            miPrevMark = Asm.Item(menu, "Previous bookmark", delegate { GoBookmark(false); });
+            miNextMark = Asm.Item(menu, "Next bookmark", delegate { GoBookmark(true); });
+            miMarks = Asm.Item(menu, "Bookmarks...", delegate { ManageBookmarks(); });
+            menu.Opening += delegate
+            {
+                bool cam = markNvr > 0;
+                miAddMark.Enabled = cam; miMarks.Enabled = cam;
+                miPrevMark.Enabled = cam && marks.Count > 0; miNextMark.Enabled = cam && marks.Count > 0;
+            };
             menu.Items.Add(new ToolStripSeparator());
             var skip = Asm.Item(menu, "Skip time", null);
             AddSkipItems(skip.DropDownItems);
@@ -339,8 +357,98 @@ namespace IproNvrTool
             }
             bool nameChanged = name != camera;
             camera = name;
+            if (grid != null && grid.Selected != null && grid.Selected.HasCamera) LoadMarks(grid.Selected.NvrId, grid.Selected.Channel);
+            else LoadMarks(0, 0);
             if (nameChanged && seeking) { seeking = false; seekTimer.Stop(); rec.CancelSeek(); }
             if (rec.SetCameras(one, all) || nameChanged) Invalidate();
+        }
+
+        void LoadMarks(long nvrId, int channel)
+        {
+            if (nvrId == markNvr && channel == markCh) return;        // tidak berubah
+            markNvr = nvrId; markCh = channel;
+            try { marks = nvrId > 0 ? AsmDb.ListBookmarks(nvrId, channel) : new List<BookmarkRec>(); }
+            catch (Exception ex) { Log.Write("Bookmark: " + ex.Message); marks = new List<BookmarkRec>(); }
+            Invalidate();
+            Action h = BookmarksChanged; if (h != null) h();
+        }
+
+        void ReloadMarks() { long n = markNvr; int c = markCh; markNvr = -1; LoadMarks(n, c); }
+
+        /// <summary>Tambah bookmark pada waktu (lokal) untuk kamera terpilih.</summary>
+        public bool AddBookmark(DateTime local)
+        {
+            if (markNvr <= 0) return false;
+            string name = Ui.Ask("Add bookmark", "Bookmark name:", "Bookmark " + local.ToString("HH:mm:ss"));
+            if (name == null) return false;
+            try { AsmDb.AddBookmark(markNvr, markCh, local.ToUniversalTime(), name.Trim()); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Bookmark"); return false; }
+            ReloadMarks();
+            return true;
+        }
+
+        /// <summary>Loncat ke bookmark berikutnya/sebelumnya dari waktu pada penanda biru.</summary>
+        public bool GoBookmark(bool forward)
+        {
+            DateTime c = Center.ToUniversalTime();
+            BookmarkRec pick = null;
+            foreach (BookmarkRec m in marks)
+            {
+                if (forward && m.Utc > c.AddSeconds(1) && (pick == null || m.Utc < pick.Utc)) pick = m;
+                if (!forward && m.Utc < c.AddSeconds(-10) && (pick == null || m.Utc > pick.Utc)) pick = m;   // 10 dtk: playback masih berjalan setelah loncat
+            }
+            if (pick == null) return false;
+            JumpTo(pick.Utc.ToLocalTime());
+            return true;
+        }
+
+        void ManageBookmarks()
+        {
+            using (var f = new Form())
+            {
+                f.Text = "Bookmarks - " + camera;
+                f.StartPosition = FormStartPosition.CenterParent;
+                f.FormBorderStyle = FormBorderStyle.FixedDialog;
+                f.MinimizeBox = false; f.MaximizeBox = false; f.ShowInTaskbar = false;
+                f.ClientSize = new Size(Asm.S(520), Asm.S(300));
+                f.BackColor = Asm.Panel; f.ForeColor = Asm.Text;
+                var lv = new ListView { View = View.Details, FullRowSelect = true, HideSelection = false, Dock = DockStyle.Top, Height = Asm.S(240), BackColor = Asm.Panel2, ForeColor = Asm.Text };
+                lv.Columns.Add("Time", Asm.S(170)); lv.Columns.Add("Name", Asm.S(320));
+                Action fill = delegate
+                {
+                    lv.Items.Clear();
+                    foreach (BookmarkRec m in marks)
+                    {
+                        var it = new ListViewItem(m.Utc.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss"));
+                        it.SubItems.Add(m.Name); it.Tag = m;
+                        lv.Items.Add(it);
+                    }
+                };
+                fill();
+                var go = new Button { Text = "Go to", Left = Asm.S(10), Top = Asm.S(252), Width = Asm.S(90), Height = Asm.S(32) };
+                var ren = new Button { Text = "Rename", Left = Asm.S(106), Top = Asm.S(252), Width = Asm.S(90), Height = Asm.S(32) };
+                var del = new Button { Text = "Delete", Left = Asm.S(202), Top = Asm.S(252), Width = Asm.S(90), Height = Asm.S(32) };
+                var close = new Button { Text = "Close", Left = Asm.S(420), Top = Asm.S(252), Width = Asm.S(90), Height = Asm.S(32), DialogResult = DialogResult.Cancel };
+                Func<BookmarkRec> cur = delegate { return lv.SelectedItems.Count == 0 ? null : (BookmarkRec)lv.SelectedItems[0].Tag; };
+                go.Click += delegate { BookmarkRec m = cur(); if (m != null) { JumpTo(m.Utc.ToLocalTime()); f.Close(); } };
+                lv.DoubleClick += delegate { BookmarkRec m = cur(); if (m != null) { JumpTo(m.Utc.ToLocalTime()); f.Close(); } };
+                ren.Click += delegate
+                {
+                    BookmarkRec m = cur(); if (m == null) return;
+                    string n = Ui.Ask("Rename bookmark", "Bookmark name:", m.Name);
+                    if (n == null) return;
+                    AsmDb.RenameBookmark(m.Id, n.Trim()); ReloadMarks(); fill();
+                };
+                del.Click += delegate
+                {
+                    BookmarkRec m = cur(); if (m == null) return;
+                    if (MessageBox.Show("Delete bookmark \"" + m.Name + "\"?", "Bookmark", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                    AsmDb.DeleteBookmark(m.Id); ReloadMarks(); fill();
+                };
+                f.Controls.Add(lv); f.Controls.Add(go); f.Controls.Add(ren); f.Controls.Add(del); f.Controls.Add(close);
+                f.CancelButton = close;
+                f.ShowDialog(FindForm());
+            }
         }
 
         void RecordingChanged()
@@ -835,6 +943,7 @@ namespace IproNvrTool
             rec.Query(from, to, out one, out all);
             PaintTrack(g, l.Track1, one, tw, spp);
             PaintTrack(g, l.Track2, all, tw, spp);
+            PaintMarks(g, l, tw, spp);
 
             // waktu yang belum terjadi
             int xNow = XOf(DateTime.Now, tw, spp);
@@ -882,6 +991,36 @@ namespace IproNvrTool
             // tombol legenda
             using (var b = new SolidBrush(hotId == "legend" ? Asm.BarHot : Asm.Bar)) g.FillRectangle(b, l.Legend);
             DrawLabel(g, "?", Asm.F(9f, true), l.Legend, Asm.Text, TextFormatFlags.HorizontalCenter);
+        }
+
+        static readonly Color MarkColor = Color.FromArgb(255, 200, 40);
+
+        /// <summary>Bookmark: garis tipis di jalur kamera terpilih dengan bendera kecil di atasnya.</summary>
+        void PaintMarks(Graphics g, Lay l, int tw, double spp)
+        {
+            if (marks.Count == 0) return;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var pen = new Pen(MarkColor, Math.Max(1, Asm.S(2))))
+            using (var br = new SolidBrush(MarkColor))
+                foreach (BookmarkRec m in marks)
+                {
+                    int x = XOf(m.Utc.ToLocalTime(), tw, spp);
+                    if (x < -10 || x > tw + 10) continue;
+                    g.DrawLine(pen, x, l.Track1.Top, x, l.Track1.Bottom);
+                    int f = Asm.S(5);
+                    g.FillPolygon(br, new[] { new Point(x, l.Track1.Top), new Point(x + f * 2, l.Track1.Top + f / 2), new Point(x, l.Track1.Top + f) });
+                }
+            g.SmoothingMode = SmoothingMode.Default;
+        }
+
+        BookmarkRec MarkAt(Point p)
+        {
+            Lay l = Geometry();
+            if (marks.Count == 0 || p.Y < l.Track1.Top - Asm.S(2) || p.Y > l.Track1.Bottom + Asm.S(2)) return null;
+            int tw = l.Tw; double spp = SecondsPerPixel;
+            foreach (BookmarkRec m in marks)
+                if (Math.Abs(XOf(m.Utc.ToLocalTime(), tw, spp) - p.X) <= Asm.S(5)) return m;
+            return null;
         }
 
         void PaintTrack(Graphics g, Rectangle tr, List<RecordingTrack.Span> spans, int tw, double spp)
@@ -1127,6 +1266,8 @@ namespace IproNvrTool
                 ShuttleTo(e.X);
                 return;
             }
+            BookmarkRec mk = e.Button == MouseButtons.Left ? MarkAt(e.Location) : null;
+            if (mk != null) { JumpTo(mk.Utc.ToLocalTime()); return; }
             if (InTimeArea(l, e.Location))
             {
                 if (e.Clicks >= 2 && !pressOnTime) { JumpTo(TimeAt(e.X)); return; }
@@ -1164,7 +1305,10 @@ namespace IproNvrTool
                 : h != null ? (h.On ? Cursors.Hand : Cursors.Default)
                 : l.Speed.Contains(e.Location) || l.Span.Contains(e.Location) || (playing && l.Shuttle.Contains(e.Location)) ? Cursors.Hand
                 : InTimeArea(l, e.Location) ? Cursors.SizeWE : Cursors.Default;
-            string tip = h != null ? h.Tip
+            BookmarkRec mk = h == null ? MarkAt(e.Location) : null;
+            if (mk != null) Cursor = Cursors.Hand;
+            string tip = mk != null ? "Bookmark: " + mk.Name + " (" + mk.Utc.ToLocalTime().ToString("HH:mm:ss") + ") - click to go there"
+                : h != null ? h.Tip
                 : l.Shuttle.Contains(e.Location) ? "Shuttle: drag right to play forward, left to play backward (hold at the end for faster); release to pause"
                 : l.Speed.Contains(e.Location) ? "Playback speed"
                 : l.Span.Contains(e.Location) ? "Time span of the timeline"
