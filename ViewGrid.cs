@@ -459,7 +459,17 @@ namespace IproNvrTool
         public void SetSelected(bool sel)
         {
             Selected = sel;
-            BackColor = sel ? Asm.Accent : Asm.CellFrame;   // area terpilih: bingkai emas; lainnya abu-abu tipis
+            ApplyFrame();
+        }
+
+        bool setupFrame;
+        /// <summary>Mode Setup: semua item berbingkai oranye (terpilih = terang).</summary>
+        public bool SetupFrame { get { return setupFrame; } set { setupFrame = value; ApplyFrame(); } }
+
+        void ApplyFrame()
+        {
+            if (setupFrame) BackColor = Selected ? Asm.SetupOrange : Asm.SetupFrameDim;
+            else BackColor = Selected ? Asm.Accent : Asm.CellFrame;   // area terpilih: bingkai emas; lainnya abu-abu tipis
         }
 
         // ---------- isi ----------
@@ -573,7 +583,8 @@ namespace IproNvrTool
             try
             {
                 Form f = FindForm();
-                over = f != null && (Form.ActiveForm == f || f.ContainsFocus) && Visible && ClientRectangle.Contains(PointToClient(Control.MousePosition));
+                ViewGrid vg = Parent as ViewGrid;
+                over = f != null && (vg == null || !vg.SetupMode) && (Form.ActiveForm == f || f.ContainsFocus) && Visible && ClientRectangle.Contains(PointToClient(Control.MousePosition));
             }
             catch { }
             if ((Playback || MultiView) && ptzp != null && ptzp.Visible) { ptzp.Visible = false; ptzp.CenterMode = false; PlaceOverlay(); }
@@ -1279,6 +1290,17 @@ namespace IproNvrTool
             catch (Exception ex) { Log.Write("Pulihkan status tampilan: " + ex.Message); return false; }
         }
         public event Action CamerasChanged;
+        bool setupMode;
+        /// <summary>Mode Setup (edit view di tempat): bingkai oranye, toolbar hover mati.</summary>
+        public bool SetupMode
+        {
+            get { return setupMode; }
+            set
+            {
+                setupMode = value;
+                foreach (ViewCell c in cells) { c.SetupFrame = value; if (value) { c.ShowOverlay(false); if (c.PtzOpen) c.TogglePtz(); } }
+            }
+        }
         public event Action<CamRef> QuickDownloadRequested;
         /// <summary>Menu "Playback" pada klik kanan (hanya tampil bila ada yang berlangganan, mis. Live window).</summary>
         public event Action<CamRef> PlaybackRequested;
@@ -1341,6 +1363,7 @@ namespace IproNvrTool
             DoLayout();
             selected = cells.Count > 0 ? 0 : -1;
             if (selected >= 0) cells[0].SetSelected(true);
+            foreach (ViewCell sc in cells) sc.SetupFrame = setupMode;
             // pulihkan kamera ke area yang sama
             for (int i = 0; i < old.Count && i < cells.Count; i++)
                 if (old[i] != null) Assign(i, old[i].NvrId, old[i].Channel, false);

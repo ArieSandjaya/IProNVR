@@ -235,8 +235,11 @@ namespace IproNvrTool
         }
 
         /// <summary>Dialog kecil satu isian teks; null bila dibatalkan.</summary>
+        public static Func<string, string, string, string> AskHook;   // hanya untuk uji otomatis
+
         public static string Ask(string title, string label, string def)
         {
+            if (AskHook != null) return AskHook(title, label, def);
             using (var f = new Form())
             {
                 f.Text = title;

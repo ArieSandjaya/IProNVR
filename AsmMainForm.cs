@@ -560,7 +560,7 @@ namespace IproNvrTool
         {
             ContextMenuStrip m = Asm.Menu();
             Asm.Item(m, "New live window", delegate { OpenWindow("live"); });
-            Asm.Item(m, "Setup", delegate { OpenWindow("setup"); });
+            Asm.Item(m, "System settings", delegate { OpenWindow("setup"); });
             m.Items.Add(new ToolStripSeparator());
             ToolStripMenuItem mag = new ToolStripMenuItem("Display magnification");
             foreach (int pct in new int[] { 75, 100, 125, 150, 175, 200 })

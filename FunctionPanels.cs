@@ -310,6 +310,157 @@ namespace IproNvrTool
         DateTime lastChosenAt;
         public event Action<GroupRec> GroupChosen;
 
+        // ---- mode Setup: kelola group dan view langsung di panel ----
+        readonly FlowLayoutPanel setupBar = new FlowLayoutPanel();
+        long newGroupId;                                  // group yang baru dibuat dan masih kosong dianggap folder
+        public Func<string, bool> Confirm = delegate(string m) { return MessageBox.Show(m, "Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes; };
+        public Func<GroupRec> NewViewSource;              // isi view baru (layout + kamera) dari tampilan saat ini
+        public event Action<GroupRec> ViewCreated;        // view baru dibuat: buka dan jadikan target edit
+        public event Action<List<long>> GroupsDeleted;
+        public event Action<GroupRec> GroupRenamed;
+        public AsmButton BtnNewGroup, BtnNewView, BtnRename, BtnCopy, BtnDelete;
+
+        public bool SetupMode
+        {
+            get { return setupBar.Visible; }
+            set { setupBar.Visible = value; lb.Invalidate(); }
+        }
+
+        AsmButton SetupBtn(string text, string tip, Action click)
+        {
+            var b = new AsmButton();
+            b.Label = text;
+            b.Font = Asm.F(8.5f, false);
+            b.Size = new Size(Asm.S(88), Asm.S(26));
+            b.Margin = new Padding(Asm.S(2), Asm.S(3), 0, Asm.S(3));
+            b.Click += delegate { click(); };
+            new ToolTip().SetToolTip(b, tip);
+            setupBar.Controls.Add(b);
+            return b;
+        }
+
+        bool IsFolder(GroupRec g)
+        {
+            if (g == null) return false;
+            foreach (GroupRec x in groups) if (x.ParentId == g.Id) return true;
+            return g.Id == newGroupId && !GroupTree.HasSlots(g);
+        }
+
+        long ParentForNew()
+        {
+            GroupRec c = Current;
+            if (c == null) return 0;
+            return IsFolder(c) ? c.Id : c.ParentId;
+        }
+
+        static string OwnerForNew()
+        {
+            return AsmApp.User != null && AsmApp.User.UseGroup && !AsmApp.User.IsAdmin ? AsmApp.User.Name : "";
+        }
+
+        /// <summary>Pilih view/group berdasarkan id (membuka induk yang tertutup).</summary>
+        public void SelectGroup(long id)
+        {
+            var byId = new Dictionary<long, GroupRec>();
+            foreach (GroupRec g in groups) byId[g.Id] = g;
+            GroupRec c; int guard = 0;
+            if (byId.TryGetValue(id, out c))
+                while (c != null && c.ParentId > 0 && guard++ < 50) { collapsed.Remove(c.ParentId); byId.TryGetValue(c.ParentId, out c); }
+            Apply();
+            for (int i = 0; i < shown.Count; i++) if (shown[i].Id == id) { lb.SelectedIndex = i; return; }
+        }
+
+        void CreateGroup()
+        {
+            string name = Ui.Ask("New group", "Group name:", "New Group");
+            if (string.IsNullOrWhiteSpace(name)) return;
+            var g = new GroupRec();
+            g.Name = name.Trim(); g.Layout = "1"; g.Owner = OwnerForNew(); g.ParentId = ParentForNew();
+            try { g.Id = AsmDb.SaveGroup(g); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Views"); return; }
+            newGroupId = g.Id;
+            Reload();
+            SelectGroup(g.Id);
+        }
+
+        void CreateView()
+        {
+            string name = Ui.Ask("New view", "View name:", "New View");
+            if (string.IsNullOrWhiteSpace(name)) return;
+            GroupRec src = NewViewSource != null ? NewViewSource() : null;
+            var g = new GroupRec();
+            g.Name = name.Trim(); g.Owner = OwnerForNew(); g.ParentId = ParentForNew();
+            g.Layout = src != null ? src.Layout : "4";
+            g.Slots = src != null ? src.Slots : new CamRef[0];
+            try { g.Id = AsmDb.SaveGroup(g); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Views"); return; }
+            Reload();
+            SelectGroup(g.Id);
+            if (ViewCreated != null) ViewCreated(g);
+        }
+
+        /// <summary>Data terbaru dari database (isi view bisa berubah karena simpan otomatis di mode Setup).</summary>
+        GroupRec Fresh(GroupRec g)
+        {
+            try { GroupRec f = AsmDb.GetGroup(g.Id); return f ?? g; }
+            catch { return g; }
+        }
+
+        void RenameCurrent()
+        {
+            GroupRec g = Current;
+            if (g == null) return;
+            g = Fresh(g);
+            string name = Ui.Ask("Rename", "New name:", g.Name);
+            if (string.IsNullOrWhiteSpace(name) || name.Trim() == g.Name) return;
+            g.Name = name.Trim();
+            try { AsmDb.SaveGroup(g); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Views"); return; }
+            long id = g.Id;
+            Reload();
+            SelectGroup(id);
+            if (GroupRenamed != null) GroupRenamed(g);
+        }
+
+        void CopyCurrent()
+        {
+            GroupRec g = Current;
+            if (g == null) return;
+            if (IsFolder(g)) { MessageBox.Show("Select a view to copy (groups cannot be copied).", "Views"); return; }
+            g = Fresh(g);
+            var c = new GroupRec();
+            c.Name = g.Name + " (2)"; c.Layout = g.Layout; c.Owner = g.Owner; c.ParentId = g.ParentId;
+            c.Slots = (CamRef[])g.Slots.Clone();
+            try { c.Id = AsmDb.SaveGroup(c); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Views"); return; }
+            Reload();
+            SelectGroup(c.Id);
+        }
+
+        void DeleteCurrent()
+        {
+            GroupRec g = Current;
+            if (g == null) return;
+            HashSet<long> kids = GroupTree.Descendants(groups, g.Id);
+            string msg = kids.Count > 0
+                ? "Delete group \"" + g.Name + "\" with all " + kids.Count + " view(s) and group(s) inside it?"
+                : "Delete \"" + g.Name + "\"?";
+            if (!Confirm(msg)) return;
+            var ids = new List<long>(kids);
+            ids.Add(g.Id);
+            try { foreach (long id in ids) AsmDb.DeleteGroup(id); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Views"); }
+            Reload();
+            if (GroupsDeleted != null) GroupsDeleted(ids);
+        }
+
+        /// <summary>Tombol mode Setup dapat dipakai bila ada pilihan.</summary>
+        void UpdateSetupButtons()
+        {
+            bool has = Current != null;
+            BtnRename.Enabled = has; BtnCopy.Enabled = has; BtnDelete.Enabled = has;
+        }
+
         public GroupPanel()
         {
             Tag = "nostyle";
@@ -343,6 +494,21 @@ namespace IproNvrTool
                 if (i >= 0 && i < shown.Count && !Openable(i) && filter.Length == 0) Toggle(shown[i].Id, i);
             };
             Controls.Add(lb);
+            setupBar.Dock = DockStyle.Top;
+            setupBar.Height = Asm.S(40);
+            setupBar.WrapContents = true;
+            setupBar.Tag = "nostyle";
+            setupBar.BackColor = Asm.Panel;
+            setupBar.Visible = false;
+            BtnNewGroup = SetupBtn("New group", "Create a group (folder) for views", CreateGroup);
+            BtnNewView = SetupBtn("New view", "Create a view from the current layout and cameras", CreateView);
+            BtnRename = SetupBtn("Rename", "Rename the selected view or group", RenameCurrent);
+            BtnCopy = SetupBtn("Copy", "Copy the selected view", CopyCurrent);
+            BtnDelete = SetupBtn("Delete", "Delete the selected view or group", DeleteCurrent);
+            setupBar.Height = Asm.S(66);
+            Controls.Add(setupBar);
+            lb.SelectedIndexChanged += delegate { UpdateSetupButtons(); };
+            UpdateSetupButtons();
             Reload();
         }
 

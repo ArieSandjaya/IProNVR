@@ -18,6 +18,7 @@ atau menu More > "Classic tools".
   - **PTZ di atas gambar** (tombol PTZ): pad arah, Wide/Tele, preset 1-256 + Go, dan menu "..." (fokus, iris, klik gambar untuk pusatkan, AUX1-8, simpan preset). Tutup dengan tombol PTZ atau X. Di item kecil toolbar disembunyikan selama PTZ terbuka dan panel diperkecil. Tombol PTZ hanya ada bila satu kamera tampil atau item diperbesar (tidak di tampilan banyak kamera).
   - Zoom digital: tombol toolbar atau roda mouse, geser dengan tarik kiri, klik tengah = 1x (kotak GPU; kamera fisheye memakai tombol yang sama untuk sudut pandang).
   - Tab Playback, garis waktu (lihat di bawah).
+  - **Mode Setup** (tombol **Setup** di kanan atas, hanya tab Live; klik lagi untuk keluar): kepala panel dan bingkai item berwarna oranye. Panel Views mendapat tombol **New group / New view / Rename / Copy / Delete** (view baru memakai layout dan kamera yang sedang tampil; menghapus group menghapus seluruh isinya). Panel **Properties** menampilkan view dan area terpilih, tampilan fisheye, Remove camera, Clear all areas. Kamera diseret dari pohon Cameras ke item; ganti layout, tukar atau hapus kamera tersimpan otomatis ke view yang terbuka. Pengaturan sistem (NVR, user, dll.) ada di More > System settings.
 - **Garis waktu playback**
   - Penanda biru di tengah dengan tanggal dan jam (klik = pilih tanggal/jam). Seret = geser waktu, klik ganda = loncat, roda mouse = geser, Ctrl + roda = zoom.
   - Dua jalur rekaman: kamera terpilih dan "All cameras in view" (maks. 16 kamera; hanya NVR i-PRO). Tombol **?** = arti warna.

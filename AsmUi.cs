@@ -29,6 +29,10 @@ namespace IproNvrTool
         public static readonly Color Danger = Color.FromArgb(224, 96, 80);
         public static readonly Color Ok = Color.FromArgb(104, 190, 112);
         public static readonly Color Warn = Color.FromArgb(255, 176, 64);
+        public static readonly Color SetupOrange = Color.FromArgb(235, 128, 24);      // mode Setup: bingkai dan tombol aktif
+        public static readonly Color SetupFrameDim = Color.FromArgb(120, 68, 18);     // mode Setup: bingkai item tidak terpilih
+        public static readonly Color SetupHeader = Color.FromArgb(104, 58, 12);       // mode Setup: kepala panel
+        public static readonly Color SetupHeaderEnd = Color.FromArgb(42, 23, 4);
         public static readonly Color Yellow = Color.FromArgb(250, 201, 70);
 
         // kerangka jendela
@@ -391,6 +395,7 @@ namespace IproNvrTool
         public string Label = "";
         public bool Toggle;
         public bool Highlight;           // tampil aksen (mis. mode aktif)
+        public Color? HighlightColor;    // warna aksen khusus (mode Setup = oranye); kosong = aksen biasa
         public bool Borderless;
         public Color? IconColor;
         public int GridN;               // >0: gambar pola layar n x n (kotak kecil) sebagai ikon
@@ -439,6 +444,7 @@ namespace IproNvrTool
             Color bg = Asm.Panel2;
             if (!Enabled) bg = Asm.Panel2;
             else if (down) bg = Asm.TabBg;
+            else if (Highlight && HighlightColor.HasValue) bg = HighlightColor.Value;
             else if (isChecked || Highlight) bg = Asm.TabBg;
             else if (hot) bg = Asm.BarHot;
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -456,7 +462,7 @@ namespace IproNvrTool
                 }
                 else using (var b = new SolidBrush(flat)) g.FillPath(b, gp);
                 if (!Borderless)
-                    using (var p = new Pen(isChecked || Highlight ? Asm.Accent : Asm.BtnBorder)) g.DrawPath(p, gp);
+                    using (var p = new Pen(isChecked || Highlight ? (Highlight && HighlightColor.HasValue ? HighlightColor.Value : Asm.Accent) : Asm.BtnBorder)) g.DrawPath(p, gp);
             }
             Color fg = !Enabled ? Color.FromArgb(135, 141, 156) : (IconColor.HasValue ? IconColor.Value : Asm.Text);
             int pad = IconPad >= 0 ? IconPad : Asm.S(5);
@@ -910,6 +916,7 @@ namespace IproNvrTool
             public AsmIcon Icon = AsmIcon.None;
             public bool Open;
             public bool Match;
+            public Func<bool> IsSetup;
             bool hot;
 
             public AccordionBar()
@@ -927,7 +934,8 @@ namespace IproNvrTool
             {
                 Graphics g = e.Graphics;
                 if (Width <= 0 || Height <= 0) return;
-                using (var b = new LinearGradientBrush(new Rectangle(0, 0, Width, Height), hot ? Asm.BarHot : Asm.Header, Asm.HeaderEnd, 90f))
+                bool setup = IsSetup != null && IsSetup();
+                using (var b = new LinearGradientBrush(new Rectangle(0, 0, Width, Height), setup ? Asm.SetupHeader : (hot ? Asm.BarHot : Asm.Header), setup ? Asm.SetupHeaderEnd : Asm.HeaderEnd, 90f))
                     g.FillRectangle(b, ClientRectangle);
                 using (var p = new Pen(Asm.ViewBorder)) g.DrawLine(p, 0, Height - 1, Width, Height - 1);
                 int s = Asm.S(18);
@@ -959,6 +967,14 @@ namespace IproNvrTool
 
         public event Action<string> SearchTextChanged;
         public event Action<string> SectionOpened;
+        bool setupMode;
+
+        /// <summary>Mode Setup: kepala panel berwarna oranye.</summary>
+        public bool SetupMode
+        {
+            get { return setupMode; }
+            set { if (setupMode == value) return; setupMode = value; foreach (Section s in sections) s.Bar.Invalidate(); }
+        }
 
         public static int HeaderHeight { get { return Asm.S(36); } }
         static int FlexMin { get { return Asm.S(150); } }
@@ -1086,6 +1102,7 @@ namespace IproNvrTool
             s.Bar = new AccordionBar();
             s.Bar.Title = title;
             s.Bar.Icon = icon;
+            s.Bar.IsSetup = delegate { return setupMode; };
             string k = key;
             s.Bar.Click += delegate { Toggle(k); };
             content.Dock = DockStyle.None;

@@ -29,6 +29,8 @@ namespace IproNvrTool
         // isi function panel
         DeviceTreePanel devTree;
         GroupPanel grpPanel;
+        PropertiesPanel propPanel;
+        bool setupMode, loadingView;
         SequencePanel seqPanel;
         QuickPlaybackPanel qpPanel;
         DownloadPanel dlPanel;
@@ -174,6 +176,11 @@ namespace IproNvrTool
             devLog.EntryActivated += delegate(LogEntry e) { OpenLogEntry(e, false); };
             netLog.EntryActivated += delegate(LogEntry e) { OpenLogEntry(e, false); };
 
+            propPanel = new PropertiesPanel();
+            grpPanel.NewViewSource = delegate { return new GroupRec { Layout = Grid.Layout.Id, Slots = Grid.Slots() }; };
+            grpPanel.ViewCreated += delegate(GroupRec g) { LoadGroup(g); };
+            grpPanel.GroupRenamed += delegate(GroupRec g) { if (currentView != null && currentView.Id == g.Id) { SetView(g); RefreshProps(); } };
+            grpPanel.GroupsDeleted += delegate(List<long> ids) { if (currentView != null && ids.Contains(currentView.Id)) SetView(null); RefreshProps(); };
             fp.AddSection("grp", "Views", AsmIcon.Layout, grpPanel, 0, 1);
             fp.AddSection("dev", "Cameras", AsmIcon.Camera, devTree, 0, 2);
             // panel Sequence disembunyikan dari side menu (objek tetap ada; sequence diatur di Setup)
@@ -182,6 +189,8 @@ namespace IproNvrTool
             fp.AddSection("alm", "Alarms", AsmIcon.Alarm, almLog);
             fp.AddSection("derr", "Device errors", AsmIcon.Alarm, devLog);
             fp.AddSection("nerr", "Network errors", AsmIcon.Alarm, netLog);
+            fp.AddSection("prop", "Properties", AsmIcon.None, propPanel, 250, 0);
+            fp.SetShown("prop", false);      // Properties hanya di mode Setup
             fp.SetShown("qpb", false);       // Quick playback dan Export hanya di tab Playback
             fp.SetShown("dl", false);
             fp.Open("grp");
@@ -267,7 +276,8 @@ namespace IproNvrTool
             toolFlow.Controls.Add(ToolBtn(AsmIcon.Print, "Print", delegate { DoPrint(); }));
             toolFlow.Controls.Add(ToolBtn(AsmIcon.Close, "Clear all view items", delegate { ClearView(); }));
 
-            btnSetup = ToolBtn(AsmIcon.None, "Setup", delegate { if (AsmApp.OpenWindow != null) AsmApp.OpenWindow("setup"); });
+            btnSetup = ToolBtn(AsmIcon.None, "Setup mode: edit views and groups here (click again to exit)", delegate { SetSetupMode(!setupMode); });
+            btnSetup.HighlightColor = Asm.SetupOrange;
             btnSetup.Label = "Setup";
             btnSetup.Font = Asm.F(10.5f, false);
             btnSetup.Size = new Size(Asm.S(84), ToolH);
@@ -354,8 +364,8 @@ namespace IproNvrTool
         {
             StopSequence();
             ExitPlayback();
+            SetView(null);       // lepas dari view lebih dulu: mode Setup tidak boleh mengosongkan view yang tersimpan
             Grid.ClearAll();
-            SetView(null);
         }
 
         void BuildShortcuts()
@@ -554,6 +564,56 @@ namespace IproNvrTool
             Grid.CellUnassigned += delegate(int idx) { if (Grid.PlaybackMode) SyncEngines(false); };
             Grid.QuickDownloadRequested += delegate(CamRef r) { QuickDownload(r); };
             Grid.RegisterLayoutRequested += delegate { RegisterLayout(); };
+            Grid.CamerasChanged += delegate { SaveCurrentView(); RefreshProps(); };
+            Grid.SelectionChanged += delegate { RefreshProps(); };
+        }
+
+        // =============== mode Setup (edit view di tempat) ===============
+
+        public bool SetupMode { get { return setupMode; } }
+
+        /// <summary>Masuk/keluar mode Setup: Views dapat dibuat/diubah/dihapus, kamera diseret ke item, perubahan disimpan otomatis ke view terbuka.</summary>
+        public void SetSetupMode(bool on)
+        {
+            if (on == setupMode) return;
+            if (on)
+            {
+                if (playbackTab) return;
+                if (!AsmApp.Can(Perm.Setup)) { MessageBox.Show("You do not have setup permission."); return; }
+                StopSequenceKeepIndicator();
+                if (Grid.PlaybackMode) ExitPlayback();
+            }
+            setupMode = on;
+            Grid.SetupMode = on;
+            fp.SetupMode = on;
+            grpPanel.SetupMode = on;
+            fp.SetShown("prop", on);
+            btnSetup.Highlight = on;
+            btnSetup.Invalidate();
+            if (on) { fp.Open("grp"); fp.Open("dev"); fp.Open("prop"); }
+            lblInfo.Text = on ? "Setup mode: drag cameras into the view items. Changes are saved to the selected view." : (currentView != null ? "View: " + currentView.Name : "");
+            RefreshProps();
+            if (SetupModeChanged != null) SetupModeChanged();
+        }
+
+        public event Action SetupModeChanged;
+
+        void RefreshProps()
+        {
+            if (propPanel != null && setupMode) propPanel.Bind(Grid, currentView);
+        }
+
+        /// <summary>Di mode Setup, isi dan layout view terbuka disimpan setiap kali berubah.</summary>
+        void SaveCurrentView()
+        {
+            if (!setupMode || loadingView || currentView == null) return;
+            try
+            {
+                currentView.Layout = Grid.Layout.Id;
+                currentView.Slots = Grid.Slots();
+                AsmDb.SaveGroup(currentView);
+            }
+            catch (Exception ex) { Log.Write("Save view (setup): " + ex.Message); lblInfo.Text = "Could not save view: " + ex.Message; }
         }
 
         public CamRef SelectedRef()
@@ -632,13 +692,20 @@ namespace IproNvrTool
             bool keep = playbackTab;
             StopSequenceKeepIndicator();
             ExitPlayback();
-            Grid.SetLayout(ScreenLayout.ById(g.Layout));
-            bool play = keep && AsmApp.Can(Perm.Playback) && g.Slots.Any(x => x != null);
-            if (play) Grid.SetPlaybackMode(true);       // langsung playback, tanpa membuka stream live
-            Grid.LoadSlots(g.Slots);
+            loadingView = true;
+            bool play;
+            try
+            {
+                Grid.SetLayout(ScreenLayout.ById(g.Layout));
+                play = keep && AsmApp.Can(Perm.Playback) && g.Slots.Any(x => x != null);
+                if (play) Grid.SetPlaybackMode(true);       // langsung playback, tanpa membuka stream live
+                Grid.LoadSlots(g.Slots);
+            }
+            finally { loadingView = false; }
             AppSettings.Current.OpLayout = g.Layout;
             UpdateShortcutState();
             SetView(g);
+            RefreshProps();
             lblInfo.Text = "View: " + g.Name;
             if (play) PlayAtUtc(resumeUtc ?? DateTime.UtcNow.AddMinutes(-5));
         }
@@ -708,6 +775,8 @@ namespace IproNvrTool
         void SetTab(bool pb)
         {
             playbackTab = pb;
+            if (pb && setupMode) SetSetupMode(false);
+            if (btnSetup != null) btnSetup.Enabled = !pb;
             fp.SetShown("qpb", pb);
             fp.SetShown("dl", pb || (dlPanel != null && dlPanel.Busy));
             UpdateStatus();
