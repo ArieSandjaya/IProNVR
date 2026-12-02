@@ -169,6 +169,7 @@ namespace IproNvrTool
             qpPanel.PlayRequested += delegate(CamRef r, DateTime t) { PlayCameraAt(r, t.ToUniversalTime()); };
             dlPanel = new DownloadPanel();
             dlPanel.CameraSource = SelectedRef;
+            dlPanel.AllSource = delegate { return Grid.Cells.Where(c => c.HasCamera).Select(c => c.Ref).ToList(); };
             almLog = new LogPanel(IproNvrTool.Events.Alarm);
             devLog = new LogPanel(IproNvrTool.Events.Device);
             netLog = new LogPanel(IproNvrTool.Events.Net);

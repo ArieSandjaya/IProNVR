@@ -889,6 +889,11 @@ namespace IproNvrTool
         /// <summary>Sedang mengekspor (panel Export dibiarkan tampil walau pindah ke tab Live).</summary>
         public bool Busy { get { return job != null && !btnGo.Enabled; } }
         public Func<CamRef> CameraSource;
+        /// <summary>Semua kamera di view (untuk Export beberapa kamera sekaligus).</summary>
+        public Func<List<CamRef>> AllSource;
+        readonly CheckBox chkAll = new CheckBox();
+        volatile bool cancelAll;
+        long doneBytes; int doneFiles;
         readonly Label lblTime = new Label();
         readonly DlGraph graph = new DlGraph();
         readonly System.Windows.Forms.Timer tmrTime = new System.Windows.Forms.Timer();
@@ -901,13 +906,14 @@ namespace IproNvrTool
         void ShowTime(bool done)
         {
             DownloadJob j = job;
-            if (!done) graph.Sample(job != null ? job.Bytes : 0); else graph.End();
+            long bytes = doneBytes + (j != null ? j.Bytes : 0);
+            int files = doneFiles + (j != null ? j.Files : 0);
+            if (!done) graph.Sample(bytes); else graph.End();
             TimeSpan el = DateTime.Now - dlStart;
-            long bytes = j != null ? j.Bytes : 0;
             double sec = Math.Max(0.5, el.TotalSeconds);
             string sp = bytes > 0 ? "  |  " + (bytes / 1048576.0 / sec).ToString("0.0") + " MB/s" : "";
             lblTime.Text = (done ? "Export time: " : "Elapsed: ") + Dur(el) + "  |  " + Size(bytes) + sp
-                + (j != null && j.Files > 0 ? "  |  " + j.Files + " file(s)" : "")
+                + (files > 0 ? "  |  " + files + " file(s)" : "")
                 + (done ? "" : "\nStarted " + dlStart.ToString("HH:mm:ss"));
         }
 
@@ -933,7 +939,10 @@ namespace IproNvrTool
             btnGo.Icon = AsmIcon.Download; btnGo.Label = "Export"; btnGo.Width = Asm.S(110);
             btnGo.Click += delegate { StartFromUi(); };
             btnCancel.Icon = AsmIcon.Close; btnCancel.Label = "Cancel"; btnCancel.Width = Asm.S(104); btnCancel.Enabled = false;
-            btnCancel.Click += delegate { if (job != null) job.Abort(); };
+            btnCancel.Click += delegate { cancelAll = true; if (job != null) job.Abort(); };
+            chkAll.Text = "All cameras in view"; chkAll.Dock = DockStyle.Top; chkAll.Height = Asm.S(26);
+            chkAll.ForeColor = Asm.Text; chkAll.Tag = "nostyle"; chkAll.Enabled = false;
+            chkAll.CheckedChanged += delegate { RefreshCamera(); };
             row.Controls.Add(btnGo);
             row.Controls.Add(btnCancel);
             // lokasi simpan
@@ -966,8 +975,22 @@ namespace IproNvrTool
             Controls.Add(cmbKind); Controls.Add(lk);
             Controls.Add(dtE); Controls.Add(le);
             Controls.Add(dtS); Controls.Add(ls);
+            Controls.Add(chkAll);
             Controls.Add(lblCam);
         }
+
+        /// <summary>Kamera yang akan diekspor: semua kamera di view (bila dicentang) atau kamera terpilih.</summary>
+        public List<CamRef> Targets()
+        {
+            var list = new List<CamRef>();
+            if (chkAll.Checked && AllSource != null) return AllSource();
+            CamRef r = CameraSource == null ? null : CameraSource();
+            if (r != null) list.Add(r);
+            return list;
+        }
+
+        public bool AllChecked { get { return chkAll.Checked; } set { if (chkAll.Enabled || !value) chkAll.Checked = value; } }
+        public bool AllEnabled { get { return chkAll.Enabled; } }
 
         protected override void Dispose(bool disposing)
         {
@@ -986,7 +1009,11 @@ namespace IproNvrTool
         public void RefreshCamera()
         {
             CamRef r = CameraSource == null ? null : CameraSource();
-            lblCam.Text = r == null ? "Camera: (select an image area)" : "Camera: " + Dir.Title(r.NvrId, r.Channel);
+            int n = AllSource == null ? 0 : AllSource().Count;
+            if (!Busy) chkAll.Enabled = n > 1;
+            if (n <= 1 && chkAll.Checked && !Busy) chkAll.Checked = false;
+            if (chkAll.Checked) lblCam.Text = "Cameras: all " + n + " in view";
+            else lblCam.Text = r == null ? "Camera: (select an image area)" : "Camera: " + Dir.Title(r.NvrId, r.Channel);
         }
 
         readonly TextBox txtFolder = new TextBox();
@@ -1005,10 +1032,10 @@ namespace IproNvrTool
         void StartFromUi()
         {
             if (!AsmApp.Can(Perm.Download)) { MessageBox.Show("You do not have permission to export."); return; }
-            CamRef r = CameraSource == null ? null : CameraSource();
-            if (r == null) { MessageBox.Show("Select an image area that contains a camera first.", "Export"); return; }
+            List<CamRef> list = Targets();
+            if (list.Count == 0) { MessageBox.Show("Select an image area that contains a camera first.", "Export"); return; }
             if (dtE.Value <= dtS.Value) { MessageBox.Show("The end time must be after the start time."); return; }
-            Start(r, dtS.Value, dtE.Value, KindCode(cmbKind.SelectedIndex));
+            Start(list, dtS.Value, dtE.Value, KindCode(cmbKind.SelectedIndex));
         }
 
         /// <summary>Isi waktu awal dan akhir dari rentang yang dipilih di garis waktu; ekspor dimulai dengan tombol Export.</summary>
@@ -1044,40 +1071,47 @@ namespace IproNvrTool
             }
             dtS.Value = a;
             dtE.Value = b;
-            Start(r, a, b, s.QdMp4 ? "MP4" : "N3");
+            Start(new List<CamRef> { r }, a, b, s.QdMp4 ? "MP4" : "N3");
         }
 
-        void Start(CamRef r, DateTime a, DateTime b, string kind)
+        void Start(List<CamRef> cams, DateTime a, DateTime b, string kind)
         {
             if (job != null && !btnGo.Enabled) return;
-            NvrRecord nvr = Dir.Nvr(r.NvrId);
-            if (nvr == null) return;
             SaveFolder();
             string folder = AppSettings.Current.QdFolder;
             if (string.IsNullOrWhiteSpace(folder)) folder = AppSettings.Current.ResolveDownloadFolder();
-            var j = new DownloadJob();
-            job = j;
+            var list = new List<CamRef>(cams);
+            cancelAll = false; doneBytes = 0; doneFiles = 0;
+            job = new DownloadJob();
             btnGo.Enabled = false;
             btnCancel.Enabled = true;
+            chkAll.Enabled = false;
             dlStart = DateTime.Now;
             graph.Begin();
             ShowTime(false);
             tmrTime.Start();
-            int ch = r.Channel;
             Task.Run(delegate
             {
-                try
+                // kamera diekspor satu per satu (rentang waktu sama); satu kamera gagal tidak menghentikan yang lain
+                for (int i = 0; i < list.Count && !cancelAll; i++)
                 {
-                    NvrDrivers.For(nvr).Download(nvr, ch, a, b, kind, folder, j, delegate(string t) { Ui.Post(this, delegate { lblStatus.Text = t; }); });
+                    CamRef r = list[i];
+                    NvrRecord nvr = Dir.Nvr(r.NvrId);
+                    if (nvr == null) continue;
+                    string prefix = list.Count > 1 ? "[" + (i + 1) + "/" + list.Count + "] " + Dir.Title(r.NvrId, r.Channel) + ": " : "";
+                    var j = new DownloadJob();
+                    Ui.Post(this, delegate { job = j; });
+                    try
+                    {
+                        NvrDrivers.For(nvr).Download(nvr, r.Channel, a, b, kind, folder, j, delegate(string t) { Ui.Post(this, delegate { lblStatus.Text = prefix + t; }); });
+                    }
+                    catch (Exception ex)
+                    {
+                        Ui.Post(this, delegate { lblStatus.Text = prefix + "Error: " + ex.Message; });
+                    }
+                    Ui.Post(this, delegate { doneBytes += j.Bytes; doneFiles += j.Files; });
                 }
-                catch (Exception ex)
-                {
-                    Ui.Post(this, delegate { lblStatus.Text = "Error: " + ex.Message; });
-                }
-                finally
-                {
-                    Ui.Post(this, delegate { tmrTime.Stop(); ShowTime(true); btnGo.Enabled = true; btnCancel.Enabled = false; });
-                }
+                Ui.Post(this, delegate { job = null; tmrTime.Stop(); ShowTime(true); btnGo.Enabled = true; btnCancel.Enabled = false; RefreshCamera(); });
             });
         }
     }

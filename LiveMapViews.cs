@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -161,6 +162,7 @@ namespace IproNvrTool
             qpp.PlayRequested += delegate(CamRef r, DateTime t) { PlayCamera(r, t.ToUniversalTime()); };
             dlp = new DownloadPanel();
             dlp.CameraSource = qpp.CameraSource;
+            dlp.AllSource = delegate { return grid.Cells.Where(c => c.HasCamera).Select(c => c.Ref).ToList(); };
             fp.AddSection("dev", "Cameras", AsmIcon.Camera, dev, 0, 2);
             fp.AddSection("qpb", "Quick playback", AsmIcon.Search, qpp, 405, 0);
             fp.AddSection("dl", "Export", AsmIcon.Download, dlp, 430, 0);
