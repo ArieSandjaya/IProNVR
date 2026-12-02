@@ -130,6 +130,8 @@ namespace IproNvrTool
         bool placed;
 
         public event Action<ViewCell> CellSelected;
+        public bool Independent;                                   // playback independen (diatur OperationView)
+        public event Action<ViewCell> IndependentToggled;
         public event Action<ViewCell> CellDoubleClicked;
         public event Action<ViewCell, ViewCell> CellDropped;          // sumber, tujuan (sumber null = dari tree)
         public event Action<ViewCell, string> ExternalDrop;           // tujuan, "asmcam:nvr:ch"
@@ -569,6 +571,8 @@ namespace IproNvrTool
             bar.Set("zreset", zoom && ZoomFactor > 1.02, false);
             bar.Set("snap", CurrentImageAvailable && AsmApp.Can(Perm.StillPrint), false);
             bar.Set("max", true, false);
+            bar.SetHidden("ind", !(Playback && HasCamera));
+            bar.Set("ind", Playback && HasCamera, Independent);
             bar.SetHidden("ptz", MultiView);
             bar.Set("ptz", !Playback && !MultiView && AsmApp.Can(Perm.Camera), PtzOpen);
             if (overlayOn) PlaceOverlay();
@@ -609,6 +613,7 @@ namespace IproNvrTool
                         if (p != null) MessageBox.Show("Image saved:\n" + p, "Snapshot");
                         break;
                     }
+                case "ind": if (IndependentToggled != null) IndependentToggled(this); break;
                 case "max": if (CellDoubleClicked != null) CellDoubleClicked(this); break;
             }
             UpdateBar();
@@ -635,7 +640,7 @@ namespace IproNvrTool
         void UpdateIndicators()
         {
             var sb = new System.Text.StringBuilder();
-            if (HasCamera && Playback) sb.Append("PLAYBACK  ");
+            if (HasCamera && Playback) sb.Append(Independent ? "INDEPENDENT  " : "PLAYBACK  ");
             if (HasCamera && CanDigitalZoom && ZoomFactor > 1.02) sb.Append("x" + ZoomFactor.ToString("0.0") + "  ");
             if (PtzOpen) sb.Append("PTZ  ");
             string t = sb.ToString().TrimEnd();
@@ -1244,6 +1249,7 @@ namespace IproNvrTool
 
         public event Action SelectionChanged;
         public event Action MaximizedChanged;
+        public event Action<ViewCell> CellIndependentToggled;
 
         // ---- status terakhir: layout + kamera disimpan ke database lokal (tertunda 1,5 dtk agar tidak menulis terus) ----
         string stateName;
@@ -1351,6 +1357,7 @@ namespace IproNvrTool
                 c.Index = i;
                 c.SetNumber(i + 1);
                 c.CellSelected += OnCellSelected;
+                c.IndependentToggled += delegate(ViewCell vc) { if (CellIndependentToggled != null) CellIndependentToggled(vc); };
                 c.CellDoubleClicked += OnCellDouble;
                 c.CellDropped += OnCellDropped;
                 c.ExternalDrop += OnExternalDrop;

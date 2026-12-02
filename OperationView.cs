@@ -58,6 +58,10 @@ namespace IproNvrTool
         readonly Dictionary<long, PlaybackEngine> engines = new Dictionary<long, PlaybackEngine>();
         bool playbackTab;            // tab Playback terpilih (bisa belum memutar bila view masih kosong)
         bool autoPlayQueued;
+        // playback independen: kamera yang diputar pada waktunya sendiri (satu engine satu kanal per kamera)
+        readonly HashSet<long> indep = new HashSet<long>();
+        readonly Dictionary<long, PlaybackEngine> indepEngines = new Dictionary<long, PlaybackEngine>();
+        static long IKey(long nvr, int ch) { return nvr * 1000 + ch; }
         DateTime? resumeUtc;         // posisi terakhir, dipakai saat view diganti di tab Playback
 
         public bool PlaybackTab { get { return playbackTab; } }
@@ -510,7 +514,7 @@ namespace IproNvrTool
             if (pb)
             {
                 mode = "PLAY";
-                foreach (PlaybackEngine e in engines.Values)
+                foreach (PlaybackEngine e in ControlEngines())
                 {
                     if (e.Mode == "PAUSE") mode = "PAUSE";
                     else if (e.Mode == "FF") mode = "FF";
@@ -524,13 +528,13 @@ namespace IproNvrTool
             lblMode.Text = mode;
             lblMode.BackColor = pb ? Asm.BarOpen : Asm.Panel;
             double spd = 1;
-            foreach (PlaybackEngine e2 in engines.Values) { spd = e2.Speed; break; }
+            foreach (PlaybackEngine e2 in ControlEngines()) { spd = e2.Speed; break; }
             lblStep.Text = pb && step > 1 ? "x" + step : (pb && spd != 1 && (mode == "PLAY" || mode == "REV") ? "x" + spd.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "");
             lblSeq.Text = seq != null ? "SEQ" : "";
             lblSeq.BackColor = seq != null ? Asm.Ok : Asm.Panel;
             lblSeq.ForeColor = seq != null ? Color.Black : Asm.Text;
             lblTime.Text = Asm.FormatTime(pb ? (t.HasValue ? t.Value : DateTime.Now) : DateTime.Now);
-            PlaybackEngine first = pb ? engines.Values.FirstOrDefault() : null;
+            PlaybackEngine first = pb ? ControlEngines().FirstOrDefault() : null;
             scrub.SetState(playbackTab || pb, first != null, first != null ? first.Mode : "STOP", first != null ? first.Speed : 1,
                 first != null ? first.FfStep : 1);
             scrub.SetCameras(Grid);
@@ -542,16 +546,44 @@ namespace IproNvrTool
         void Each(Action<PlaybackEngine> a)
         {
             if (!Grid.PlaybackMode) return;
-            foreach (PlaybackEngine e in new List<PlaybackEngine>(engines.Values)) a(e);
+            foreach (PlaybackEngine e in ControlEngines()) a(e);
+        }
+
+        /// <summary>Engine yang dikendalikan timeline: engine item independen bila item itu terpilih, selain itu engine grup.</summary>
+        List<PlaybackEngine> ControlEngines()
+        {
+            ViewCell c = Grid.Selected;
+            PlaybackEngine ie;
+            if (c != null && c.HasCamera && indepEngines.TryGetValue(IKey(c.NvrId, c.Channel), out ie)) return new List<PlaybackEngine> { ie };
+            return new List<PlaybackEngine>(engines.Values);
+        }
+
+        void ToggleIndependent(ViewCell c)
+        {
+            if (!Grid.PlaybackMode || c == null || !c.HasCamera) return;
+            long k = IKey(c.NvrId, c.Channel);
+            if (!indep.Remove(k)) indep.Add(k);
+            if (Grid.Selected != c) Grid.Select(c.Index);
+            SyncEngines(true);
+            UpdateStatus();
+        }
+
+        void ClearIndependent()
+        {
+            foreach (PlaybackEngine e in indepEngines.Values) e.Dispose();
+            indepEngines.Clear();
+            indep.Clear();
+            foreach (ViewCell c in Grid.Cells) c.Independent = false;
         }
 
         // =============== grid ===============
 
         void WireGrid()
         {
+            Grid.CellIndependentToggled += ToggleIndependent;
             Grid.SelectionChanged += delegate
             {
-                
+                UpdateStatus();
                 qpPanel.RefreshCamera();
                 dlPanel.RefreshCamera();
             };
@@ -832,6 +864,7 @@ namespace IproNvrTool
             });
         }
 
+        /// <summary>Waktu grup (tanpa item independen).</summary>
         DateTime? CurrentUtc()
         {
             foreach (PlaybackEngine e in engines.Values) if (e.CurUtc.HasValue) return e.CurUtc;
@@ -845,6 +878,7 @@ namespace IproNvrTool
             foreach (ViewCell c in Grid.Cells)
             {
                 if (!c.HasCamera) continue;
+                if (Grid.PlaybackMode && indep.Contains(IKey(c.NvrId, c.Channel))) continue;   // diputar engine sendiri
                 if (mx >= 0 && c.Index != mx) { if (!byNvr.ContainsKey(c.NvrId)) byNvr[c.NvrId] = new List<int>(); continue; }   // di-pause
                 List<int> l;
                 if (!byNvr.TryGetValue(c.NvrId, out l)) { l = new List<int>(); byNvr[c.NvrId] = l; }
@@ -872,33 +906,7 @@ namespace IproNvrTool
                         Log.Write("Playback belum didukung untuk merek " + NvrDrivers.For(nvr).BrandName + " (" + nvr.Name + ")");
                         continue;
                     }
-                    e = PlaybackEngine.Create(nvr);
-                    long nid = kv.Key;
-                    e.Frame += delegate(int ch, byte[] jpg) { OnPlaybackFrame(nid, ch, jpg); };
-                    e.ChannelStatus += delegate(int ch, string msg)
-                    {
-                        try
-                        {
-                            if (IsHandleCreated && !IsDisposed)
-                                BeginInvoke((Action)delegate
-                                {
-                                    foreach (ViewCell c in Grid.Cells)
-                                        if (c.Playback && c.NvrId == nid && c.Channel == ch) c.SetPlaybackMessage(msg);
-                                });
-                        }
-                        catch { }
-                    };
-                    e.StatusChanged += delegate(string st)
-                    {
-                        try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)delegate { lblInfo.Text = "Playback: " + st; }); } catch { }
-                    };
-                    e.DecodeWidthProvider = delegate
-                    {
-                        int w = 0, mxi = Grid.MaximizedIndex;
-                        foreach (ViewCell c in Grid.Cells) { if (mxi >= 0 && c.Index != mxi) continue; w = Math.Max(w, c.Width); }
-                        if (w <= 0) w = 640;
-                        return Math.Max(320, Math.Min(2560, w));
-                    };
+                    e = NewEngine(nvr, kv.Key);
                     engines[kv.Key] = e;
                     isNew = true;
                 }
@@ -906,6 +914,72 @@ namespace IproNvrTool
                 if (resume && !isNew && kv.Value.Count > 0 && e.Active && e.CurUtc.HasValue) e.Resume(e.CurUtc.Value);
                 else if (resume && isNew && kv.Value.Count > 0 && at.HasValue) e.GotoUtc(at.Value);   // NVR lain ditambahkan saat playback: ikut waktu yang sama
             }
+            SyncIndependent(resume, at, mx);
+        }
+
+        void SyncIndependent(bool resume, DateTime? at, int mx)
+        {
+            var want = new Dictionary<long, ViewCell>();
+            if (Grid.PlaybackMode)
+                foreach (ViewCell c in Grid.Cells)
+                {
+                    long k = IKey(c.NvrId, c.Channel);
+                    if (c.HasCamera && indep.Contains(k) && !want.ContainsKey(k)) want[k] = c;
+                }
+            foreach (long k in new List<long>(indepEngines.Keys))
+                if (!want.ContainsKey(k)) { indepEngines[k].Dispose(); indepEngines.Remove(k); }
+            foreach (long k in new List<long>(indep)) if (!want.ContainsKey(k)) indep.Remove(k);
+            foreach (KeyValuePair<long, ViewCell> kv in want)
+            {
+                ViewCell c = kv.Value;
+                PlaybackEngine e;
+                bool isNew = false;
+                if (!indepEngines.TryGetValue(kv.Key, out e))
+                {
+                    NvrRecord nvr = Dir.Nvr(c.NvrId);
+                    if (nvr == null || (NvrDrivers.For(nvr).Capabilities & NvrCaps.Playback) == 0) { indep.Remove(kv.Key); continue; }
+                    e = NewEngine(nvr, c.NvrId);
+                    indepEngines[kv.Key] = e;
+                    isNew = true;
+                }
+                bool hidden = mx >= 0 && c.Index != mx;
+                e.SetChannels(hidden ? new List<int>() : new List<int> { c.Channel });
+                if (hidden) continue;
+                if (isNew) { DateTime? t0 = at ?? resumeUtc; if (t0.HasValue) e.GotoUtc(t0.Value); }
+                else if (resume && e.Active && e.CurUtc.HasValue) e.Resume(e.CurUtc.Value);
+            }
+            foreach (ViewCell c in Grid.Cells) c.Independent = c.HasCamera && want.ContainsKey(IKey(c.NvrId, c.Channel));
+        }
+
+        PlaybackEngine NewEngine(NvrRecord nvr, long nid)
+        {
+            PlaybackEngine e = PlaybackEngine.Create(nvr);
+            e.Frame += delegate(int ch, byte[] jpg) { OnPlaybackFrame(nid, ch, jpg); };
+            e.ChannelStatus += delegate(int ch, string msg)
+            {
+                try
+                {
+                    if (IsHandleCreated && !IsDisposed)
+                        BeginInvoke((Action)delegate
+                        {
+                            foreach (ViewCell c in Grid.Cells)
+                                if (c.Playback && c.NvrId == nid && c.Channel == ch) c.SetPlaybackMessage(msg);
+                        });
+                }
+                catch { }
+            };
+            e.StatusChanged += delegate(string st)
+            {
+                try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)delegate { lblInfo.Text = "Playback: " + st; }); } catch { }
+            };
+            e.DecodeWidthProvider = delegate
+            {
+                int w = 0, mxi = Grid.MaximizedIndex;
+                foreach (ViewCell c in Grid.Cells) { if (mxi >= 0 && c.Index != mxi) continue; w = Math.Max(w, c.Width); }
+                if (w <= 0) w = 640;
+                return Math.Max(320, Math.Min(2560, w));
+            };
+            return e;
         }
 
         void OnPlaybackFrame(long nvrId, int ch, byte[] jpg)
@@ -931,10 +1005,11 @@ namespace IproNvrTool
                 Grid.SetPlaybackMode(true);
             }
             SyncEngines(false);
-            if (engines.Count == 0) { Grid.SetPlaybackMode(false); UpdateStatus(); MessageBox.Show("There is no camera in the view that supports playback."); return; }
+            if (engines.Count == 0 && indepEngines.Count == 0) { Grid.SetPlaybackMode(false); UpdateStatus(); MessageBox.Show("There is no camera in the view that supports playback."); return; }
             SetTab(true);
-            resumeUtc = utc;
-            foreach (PlaybackEngine e in engines.Values) e.GotoUtc(utc);
+            List<PlaybackEngine> ctl = ControlEngines();
+            if (engines.Count > 0 && (ctl.Count == 0 || engines.ContainsValue(ctl[0]))) resumeUtc = utc;   // waktu grup; item independen tidak mengubahnya
+            foreach (PlaybackEngine e in ctl) e.GotoUtc(utc);
             UpdateStatus();
             scrub.SetPosition(utc.ToLocalTime(), true);
             
@@ -946,6 +1021,7 @@ namespace IproNvrTool
             resumeUtc = CurrentUtc() ?? resumeUtc;
             foreach (PlaybackEngine e in engines.Values) e.Dispose();
             engines.Clear();
+            ClearIndependent();
             Grid.SetPlaybackMode(false);
             lblInfo.Text = "";                        // jangan tinggalkan teks "Playback: ..." di tampilan live
             
@@ -1008,6 +1084,7 @@ namespace IproNvrTool
             seqTimer.Stop();
             foreach (PlaybackEngine e in engines.Values) e.Dispose();
             engines.Clear();
+            ClearIndependent();
             Grid.StopAll();
         }
 

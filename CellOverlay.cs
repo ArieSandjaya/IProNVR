@@ -32,6 +32,7 @@ namespace IproNvrTool
             Add("zout", AsmIcon.Minus, null, "Digital zoom out");
             Add("zin", AsmIcon.Plus, null, "Digital zoom in");
             Add("zreset", AsmIcon.Reload, null, "Reset digital zoom");
+            Add("ind", AsmIcon.None, "IND", "Independent playback: this item plays at its own time, controlled by the main timeline while selected");
             Add("snap", AsmIcon.Camera, null, "Snapshot");
             Add("max", AsmIcon.Full, null, "Maximize / restore this view item");
             Relayout();
