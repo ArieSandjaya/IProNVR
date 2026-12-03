@@ -903,7 +903,7 @@ namespace IproNvrTool
                     if (nvr == null) continue;
                     if ((NvrDrivers.For(nvr).Capabilities & NvrCaps.Playback) == 0)
                     {
-                        Log.Write("Playback belum didukung untuk merek " + NvrDrivers.For(nvr).BrandName + " (" + nvr.Name + ")");
+                        Log.Write("Playback is not supported for brand " + NvrDrivers.For(nvr).BrandName + " (" + nvr.Name + ")");
                         continue;
                     }
                     e = NewEngine(nvr, kv.Key);

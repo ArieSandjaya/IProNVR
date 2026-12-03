@@ -15,7 +15,7 @@ namespace IproNvrTool
         static int lastTick;
 
         public static bool Ready { get { return ready; } }
-        public static string Status = "belum diperiksa";
+        public static string Status = "not checked yet";
 
         /// <summary>Dipanggil ServerLink setelah sinkron (dibatasi sekali per 30 dtk).</summary>
         public static void Refresh(Func<string, object> get)
@@ -25,9 +25,9 @@ namespace IproNvrTool
             try
             {
                 var d = get("/api/relay") as Dictionary<string, object>;
-                if (d == null) { ready = false; Status = "server tidak menjawab"; return; }
+                if (d == null) { ready = false; Status = "server did not respond"; return; }
                 bool en = d.ContainsKey("enabled") && Convert.ToBoolean(d["enabled"]);
-                if (!en) { ready = false; Status = d.ContainsKey("status") ? Convert.ToString(d["status"]) : "relay tidak aktif"; return; }
+                if (!en) { ready = false; Status = d.ContainsKey("status") ? Convert.ToString(d["status"]) : "relay is not enabled"; return; }
                 port = Convert.ToInt32(d["port"]);
                 user = Convert.ToString(d["user"]); pass = Convert.ToString(d["pass"]);
                 string u = AppSettings.Current.ServerUrl ?? "";
@@ -36,9 +36,9 @@ namespace IproNvrTool
                 string h; int p;
                 Endpoint(out h, out p);
                 ready = p > 0 && user.Length > 0 && h.Length > 0;
-                Status = ready ? "relay aktif (" + h + ":" + p + ", " + Convert.ToString(d["paths"]) + " path)" : "info relay tidak lengkap";
+                Status = ready ? "relay active (" + h + ":" + p + ", " + Convert.ToString(d["paths"]) + " paths)" : "relay info incomplete";
             }
-            catch (Exception ex) { ready = false; Status = "gagal: " + ex.Message; }
+            catch (Exception ex) { ready = false; Status = "failed: " + ex.Message; }
         }
 
         /// <summary>Alamat relay yang dipakai: isian di Setup (host / host:port / rtsp://host:port) > RelayHost dari server > host server.</summary>

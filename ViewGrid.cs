@@ -277,7 +277,7 @@ namespace IproNvrTool
                 if (d3d != null && d3dPic == null) bmp.Dispose();
                 lock (roundCams) roundCams[key] = r != null;
                 if (r == null) return;
-                Log.Write("Gambar bulat (fisheye) terdeteksi: " + Dir.Title(nv, ch) + " - tarik dengan mouse untuk memutar");
+                Log.Write("Fisheye (round) image detected: " + Dir.Title(nv, ch) + " - drag with the mouse to rotate");
                 ApplyRaw();
             };
             fishProbeTimer.Start();
@@ -1107,16 +1107,16 @@ namespace IproNvrTool
             if (url.Length > 0)
             {
                 var s = new StreamSource();
-                s.Rtsp = true; s.Url = url; s.Label = "RTSP dewarp kamera";
+                s.Rtsp = true; s.Url = url; s.Label = "Camera dewarp RTSP";
                 l.Add(s);
             }
             else
             {
                 foreach (StreamSource x in StreamPlan.ForMultiview(nvr, Dir.Cam(nvr.Id, channel)))
-                    if (x.Rtsp) { x.Label = "RTSP dewarp kamera"; l.Add(x); break; }
+                    if (x.Rtsp) { x.Label = "Camera dewarp RTSP"; l.Add(x); break; }
             }
             var main = new StreamSource();
-            main.Label = "NVR utama";
+            main.Label = "NVR main";
             l.Add(main);
             return l;
         }
@@ -1277,7 +1277,7 @@ namespace IproNvrTool
         {
             if (stateName == null || cells.Count == 0) return;
             try { AsmDb.SaveViewState(stateName, layout.Id, Slots()); }
-            catch (Exception ex) { Log.Write("Simpan status tampilan: " + ex.Message); }
+            catch (Exception ex) { Log.Write("Save view state: " + ex.Message); }
         }
 
         /// <summary>Pulihkan layout dan kamera terakhir. False bila belum ada status tersimpan.</summary>
@@ -1293,7 +1293,7 @@ namespace IproNvrTool
                 LoadSlots(slots);
                 return true;
             }
-            catch (Exception ex) { Log.Write("Pulihkan status tampilan: " + ex.Message); return false; }
+            catch (Exception ex) { Log.Write("Restore view state: " + ex.Message); return false; }
         }
         public event Action CamerasChanged;
         bool setupMode;

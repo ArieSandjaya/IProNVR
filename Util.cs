@@ -265,7 +265,7 @@ namespace IproNvrTool
                 ok.Width = 75;
                 ok.DialogResult = DialogResult.OK;
                 var cancel = new Button();
-                cancel.Text = "Batal";
+                cancel.Text = "Cancel";
                 cancel.Left = 240;
                 cancel.Top = 68;
                 cancel.Width = 75;

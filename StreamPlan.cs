@@ -71,7 +71,7 @@ namespace IproNvrTool
                 if (!string.IsNullOrEmpty(ru))
                 {
                     var rs = new StreamSource();
-                    rs.Rtsp = true; rs.Url = ru; rs.Label = sub ? "Relay sub" : "Relay utama";
+                    rs.Rtsp = true; rs.Url = ru; rs.Label = sub ? "Relay sub" : "Relay main";
                     list.Insert(0, rs);
                 }
             }
@@ -91,7 +91,7 @@ namespace IproNvrTool
                     if (su.Length > 0)
                     {
                         var ds = new StreamSource();
-                        ds.Rtsp = true; ds.Url = su; ds.Label = sub ? "RTSP sub" : "RTSP utama";
+                        ds.Rtsp = true; ds.Url = su; ds.Label = sub ? "RTSP sub" : "RTSP main";
                         list.Add(ds);
                         var fb2 = new StreamSource();
                         fb2.Rtsp = true; fb2.Label = drv.BrandName + (sub ? " sub" : " utama");
@@ -118,11 +118,11 @@ namespace IproNvrTool
                 var s = new StreamSource();
                 s.Rtsp = true;
                 s.Url = url;
-                s.Label = sub ? "RTSP sub" : "RTSP utama";
+                s.Label = sub ? "RTSP sub" : "RTSP main";
                 list.Add(s);
             }
             var fb = new StreamSource();
-            fb.Label = "NVR (cadangan)";
+            fb.Label = "NVR (fallback)";
             list.Add(fb);
             return list;
         }
@@ -170,7 +170,7 @@ namespace IproNvrTool
             }
 
             var main = new StreamSource();
-            main.Label = "NVR utama";
+            main.Label = "NVR main";
             list.Add(main);
             return list;
         }

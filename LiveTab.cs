@@ -52,17 +52,17 @@ namespace IproNvrTool
             // ---- toolbar ----
             var top = Ui.Flow();
             txtCams = Ui.Txt(AppSettings.Current.LastCameras, 160);
-            top.Controls.Add(Ui.Lbl("Kamera (pisah koma, maks 16):"));
+            top.Controls.Add(Ui.Lbl("Cameras (comma separated, max 16):"));
             top.Controls.Add(txtCams);
             cmbFormat = Ui.Combo(LiveFormats.Items, LiveFormats.ToIndex(AppSettings.Current.LiveFormat), 90);
             numDecW = Ui.Num(0, 4000, AppSettings.Current.DecodeWidth, 60);
             top.Controls.Add(Ui.Lbl("Format:"));
             top.Controls.Add(cmbFormat);
-            top.Controls.Add(Ui.Lbl("Lebar dekode px (0=asli):"));
+            top.Controls.Add(Ui.Lbl("Decode width px (0=original):"));
             top.Controls.Add(numDecW);
-            top.Controls.Add(Ui.Btn("Mulai Live", delegate { StartAll(); }));
+            top.Controls.Add(Ui.Btn("Start Live", delegate { StartAll(); }));
             top.Controls.Add(Ui.Btn("Stop", delegate { StopAll(null); }));
-            top.Controls.Add(Ui.Btn("Simpan Snapshot (tile terpilih)", delegate { Snapshot(); }));
+            top.Controls.Add(Ui.Btn("Save Snapshot (selected tile)", delegate { Snapshot(); }));
             root.Controls.Add(top, 0, 0);
             root.SetColumnSpan(top, 2);
 
@@ -100,18 +100,18 @@ namespace IproNvrTool
             p.AutoScroll = true;
 
             lblSel = new Label();
-            lblSel.Text = "Kamera terpilih: (klik sebuah tile)";
+            lblSel.Text = "Selected camera: (click a tile)";
             lblSel.AutoSize = true;
             lblSel.Margin = new Padding(6, 8, 3, 3);
             p.Controls.Add(lblSel);
 
             chk256 = new CheckBox();
-            chk256.Text = "Kecepatan 256 level (bukan 16)";
+            chk256.Text = "256 speed levels (not 16)";
             chk256.AutoSize = true;
             chk256.CheckedChanged += delegate { UpdateSpeedRange(); };
             p.Controls.Add(chk256);
 
-            p.Controls.Add(Ui.Lbl("Kecepatan pan/tilt"));
+            p.Controls.Add(Ui.Lbl("Pan/tilt speed"));
             trkSpeed = new TrackBar();
             trkSpeed.Minimum = 1;
             trkSpeed.Maximum = 16;
@@ -188,8 +188,8 @@ namespace IproNvrTool
             numPreset = Ui.Num(1, 256, 1, 60);
             pr.Controls.Add(Ui.Lbl("Preset"));
             pr.Controls.Add(numPreset);
-            pr.Controls.Add(Ui.Btn("Simpan", delegate { SendCtl("CMD=PRESETPRG&NO=" + (int)numPreset.Value); }));
-            pr.Controls.Add(Ui.Btn("Panggil", delegate { SendCtl("CMD=PRESET&NO=" + (int)numPreset.Value); }));
+            pr.Controls.Add(Ui.Btn("Save", delegate { SendCtl("CMD=PRESETPRG&NO=" + (int)numPreset.Value); }));
+            pr.Controls.Add(Ui.Btn("Go", delegate { SendCtl("CMD=PRESET&NO=" + (int)numPreset.Value); }));
             p.Controls.Add(pr);
 
             // AUX
@@ -203,12 +203,12 @@ namespace IproNvrTool
             p.Controls.Add(ax);
 
             chkCenter = new CheckBox();
-            chkCenter.Text = "Klik gambar = pusatkan (Pan/Tilt XY)";
+            chkCenter.Text = "Click picture = center (Pan/Tilt XY)";
             chkCenter.AutoSize = true;
             p.Controls.Add(chkCenter);
 
             chkInvertX = new CheckBox();
-            chkInvertX.Text = "Balik sumbu X (jika arah terbalik)";
+            chkInvertX.Text = "Flip the X axis (if the direction is reversed)";
             chkInvertX.AutoSize = true;
             p.Controls.Add(chkInvertX);
 
@@ -249,7 +249,7 @@ namespace IproNvrTool
         {
             if (selected == null)
             {
-                Log.Write("Pilih kamera dulu: klik salah satu tile live.");
+                Log.Write("Select a camera first: click one of the live tiles.");
                 return false;
             }
             return true;
@@ -290,7 +290,7 @@ namespace IproNvrTool
         {
             selected = t;
             foreach (LiveTile x in tiles) x.SetSelected(x == t);
-            lblSel.Text = "Kamera terpilih: CAM " + t.Cam;
+            lblSel.Text = "Selected camera: CAM " + t.Cam;
         }
 
         // ===================== live =====================
@@ -311,12 +311,12 @@ namespace IproNvrTool
             List<int> cams = ParseCams();
             if (cams.Count == 0)
             {
-                MessageBox.Show("Isi nomor kamera, mis. 1,2,3,4");
+                MessageBox.Show("Enter camera numbers, e.g. 1,2,3,4");
                 return;
             }
             if (cams.Count > 16)
             {
-                MessageBox.Show("Satu UID maksimal 16 stream live. Hanya 16 kamera pertama yang dipakai.");
+                MessageBox.Show("One UID allows at most 16 live streams. Only the first 16 cameras are used.");
                 cams = cams.GetRange(0, 16);
             }
             AppSettings.Current.LastCameras = txtCams.Text;
@@ -386,7 +386,7 @@ namespace IproNvrTool
         {
             if (selected == null || selected.LastJpeg == null)
             {
-                MessageBox.Show("Belum ada gambar. Mulai live dan pilih sebuah tile.");
+                MessageBox.Show("No picture yet. Start live and select a tile.");
                 return;
             }
             using (var d = new SaveFileDialog())
@@ -402,7 +402,7 @@ namespace IproNvrTool
         Control BuildRecPanel()
         {
             var g = new GroupBox();
-            g.Text = "Rekam stream mentah (H.264 / H.265 / Audio) ke file - audio butuh stream video aktif lebih dulu";
+            g.Text = "Record the raw stream (H.264 / H.265 / Audio) to a file - audio needs an active video stream first";
             g.AutoSize = true;
             g.Dock = DockStyle.Fill;
 
@@ -412,10 +412,10 @@ namespace IproNvrTool
             cmbTransport = Ui.Combo(new string[] { "HTTP", "RTP/UDP" }, 0, 80);
             numUdpPort = Ui.Num(1024, 65000, 50100, 70);
             txtRecFolder = Ui.Txt(AppSettings.Current.ResolveRecordFolder(), 280);
-            btnRec = Ui.Btn("Mulai Rekam", delegate { ToggleRec(); });
-            lblRec = Ui.Lbl("siap");
+            btnRec = Ui.Btn("Start Recording", delegate { ToggleRec(); });
+            lblRec = Ui.Lbl("ready");
 
-            f.Controls.Add(Ui.Lbl("Kamera"));
+            f.Controls.Add(Ui.Lbl("Camera"));
             f.Controls.Add(numRecCam);
             f.Controls.Add(Ui.Lbl("Format"));
             f.Controls.Add(cmbCodec);
@@ -441,7 +441,7 @@ namespace IproNvrTool
             if (recorder.Running)
             {
                 recorder.Stop();
-                btnRec.Text = "Mulai Rekam";
+                btnRec.Text = "Start Recording";
                 return;
             }
             AppSettings.Current.RecordFolder = txtRecFolder.Text;
@@ -449,17 +449,17 @@ namespace IproNvrTool
             recorder = new RawRecorder();
             recorder.Start(Sessions.Rec, (int)numRecCam.Value, (string)cmbCodec.SelectedItem,
                 cmbTransport.SelectedIndex == 1, (int)numUdpPort.Value, txtRecFolder.Text);
-            btnRec.Text = "Stop Rekam";
+            btnRec.Text = "Stop Recording";
         }
 
         void UpdateRecStatus()
         {
             if (recorder.Running)
-                lblRec.Text = "merekam: " + (recorder.Bytes / 1024) + " KB -> " + Path.GetFileName(recorder.FilePath);
-            else if (btnRec.Text == "Stop Rekam")
+                lblRec.Text = "recording: " + (recorder.Bytes / 1024) + " KB -> " + Path.GetFileName(recorder.FilePath);
+            else if (btnRec.Text == "Stop Recording")
             {
-                btnRec.Text = "Mulai Rekam";
-                lblRec.Text = "berhenti (" + (recorder.Bytes / 1024) + " KB) " + recorder.FilePath;
+                btnRec.Text = "Start Recording";
+                lblRec.Text = "stopped (" + (recorder.Bytes / 1024) + " KB) " + recorder.FilePath;
             }
         }
 

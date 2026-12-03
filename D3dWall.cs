@@ -94,11 +94,11 @@ namespace IproNvrTool
                         Type entry = Assembly.LoadFrom(mod).GetType("IproD3D.Entry", true);
                         string probe = (string)entry.GetMethod("Probe").Invoke(null, new object[] { dir });
                         if (probe == null) { cellMake = entry.GetMethod("CreateCell"); cellDir = dir; cellOk = cellMake != null; }
-                        else Log.Write("Tampilan GPU: DLL ffmpeg gagal dimuat: " + probe);
+                        else Log.Write("GPU display: ffmpeg DLLs failed to load: " + probe);
                     }
-                    else Log.Write("Tampilan GPU tidak aktif: " + (dir == null ? "DLL ffmpeg 9 tidak ditemukan (folder ffmpeg9)" : "IproD3D.dll tidak ada"));
+                    else Log.Write("GPU display inactive: " + (dir == null ? "ffmpeg 9 DLLs not found (ffmpeg9 folder)" : "IproD3D.dll missing"));
                 }
-                catch (Exception ex) { Log.Write("Tampilan GPU: " + Inner(ex).Message); }
+                catch (Exception ex) { Log.Write("GPU display: " + Inner(ex).Message); }
             }
             if (!cellOk) return null;
             try
@@ -107,7 +107,7 @@ namespace IproNvrTool
                 int fps = AppSettings.Current.D3dFps <= 0 ? 15 : AppSettings.Current.D3dFps;
                 return (Control)cellMake.Invoke(null, new object[] { name, url, mainUrl, cellDir, fps, log });
             }
-            catch (Exception ex) { Log.Write("Tampilan GPU: " + Inner(ex).Message); cellOk = false; return null; }
+            catch (Exception ex) { Log.Write("GPU display: " + Inner(ex).Message); cellOk = false; return null; }
         }
 
         static string cellDir;
@@ -212,7 +212,7 @@ namespace IproNvrTool
                 }
                 AppSettings.Current.Save();
             }
-            catch (Exception ex) { try { Log.Write("Wall Direct3D: gagal menyimpan kondisi: " + ex.Message); } catch { } }
+            catch (Exception ex) { try { Log.Write("Direct3D wall: failed to save state: " + ex.Message); } catch { } }
         }
 
         public static void CloseAll()
@@ -235,9 +235,9 @@ namespace IproNvrTool
                 {
                     Screen sc = null;
                     foreach (Screen s in Screen.AllScreens) if (s.DeviceName == r.Screen) { sc = s; break; }
-                    if (sc == null) { Log.Write("Wall Direct3D: monitor " + r.Screen + " tidak ada, '" + r.GroupName + "' tidak dipulihkan (tetap tercatat)"); continue; }
+                    if (sc == null) { Log.Write("Direct3D wall: monitor " + r.Screen + " not present, '" + r.GroupName + "' not restored (still recorded)"); continue; }
                     GroupRec g = AsmDb.GetGroup(r.GroupId);
-                    if (g == null) { Log.Write("Wall Direct3D: group '" + r.GroupName + "' tidak ditemukan"); continue; }
+                    if (g == null) { Log.Write("Direct3D wall: group '" + r.GroupName + "' not found"); continue; }
                     string err = Open(g, sc);
                     if (err != null) Log.Write("Wall Direct3D (pulihkan '" + g.Name + "'): " + err.Replace("\n", " "));
                 }
@@ -270,20 +270,20 @@ namespace IproNvrTool
             lock (open) { if (open.TryGetValue(Key(g, screen), out ex0) && !ex0.IsDisposed) { try { ex0.Activate(); } catch { } return null; } }
             string dir = FindDir();
             if (dir == null)
-                return "DLL ffmpeg 9 (shared) tidak ditemukan.\n\nUnduh: " + DownloadUrl +
-                       "\nLalu salin semua file .dll dari folder bin di dalam zip ke folder 'ffmpeg9' di samping IproNvrTool.exe," +
-                       "\natau isi foldernya di Setup > Dekode & stream > 'Folder DLL ffmpeg 9'.";
+                return "ffmpeg 9 (shared) DLLs not found.\n\nDownload: " + DownloadUrl +
+                       "\nThen copy all .dll files from the bin folder inside the zip to a folder named 'ffmpeg9' next to IproNvrTool.exe," +
+                       "\nor set the folder in Setup > Decode & stream > 'ffmpeg 9 DLL folder'.";
             string mod = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "IproD3D.dll");
-            if (!File.Exists(mod)) return "IproD3D.dll tidak ada di folder aplikasi (proyek IproD3D belum ikut dibangun).";
+            if (!File.Exists(mod)) return "IproD3D.dll is missing from the application folder (the IproD3D project was not built).";
 
             Type entry;
             try { entry = Assembly.LoadFrom(mod).GetType("IproD3D.Entry", true); }
-            catch (Exception ex) { return "Modul Direct3D gagal dimuat: " + Inner(ex).Message; }
+            catch (Exception ex) { return "Direct3D module failed to load: " + Inner(ex).Message; }
 
             string probe;
             try { probe = (string)entry.GetMethod("Probe").Invoke(null, new object[] { dir }); }
             catch (Exception ex) { probe = Inner(ex).Message; }
-            if (probe != null) return "DLL ffmpeg gagal dimuat dari " + dir + "\n" + probe;
+            if (probe != null) return "ffmpeg DLLs failed to load from " + dir + "\n" + probe;
 
             ScreenLayout lay = ScreenLayout.ById(g.Layout);
             var recNvr = new List<long>(); var recCh = new List<int>();
@@ -306,7 +306,7 @@ namespace IproNvrTool
                 rects.Add((float)r.X / lay.Cols); rects.Add((float)r.Y / lay.Rows);
                 rects.Add((float)r.Width / lay.Cols); rects.Add((float)r.Height / lay.Rows);
             }
-            if (urls.Count == 0) return "Tidak ada kamera di group ini yang punya URL RTSP.";
+            if (urls.Count == 0) return "No camera in this group has an RTSP URL.";
 
             Action<string> log = delegate(string m) { try { Log.Write(m); } catch { } };
             Action<int, int, int, int> ptz = delegate(int i, int pan, int tilt, int zoom)
@@ -336,7 +336,7 @@ namespace IproNvrTool
             {
                 Exception e = Inner(ex);
                 Log.Write("Wall Direct3D: " + e);
-                return "Wall Direct3D gagal dibuka: " + e.GetType().Name + ": " + e.Message;
+                return "Direct3D wall failed to open: " + e.GetType().Name + ": " + e.Message;
             }
             f.Show();
             string key = Key(g, screen);

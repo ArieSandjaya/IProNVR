@@ -26,7 +26,7 @@ namespace IproNvrTool
         }
 
         /// <summary>Dipanggil bila VLC gagal secara fatal (mis. tidak bisa membuka player): seluruh aplikasi kembali ke ffmpeg.</summary>
-        public static void MarkBroken(string why) { broken = true; error = why; Log.Write("LibVLC dimatikan, memakai ffmpeg: " + why); }
+        public static void MarkBroken(string why) { broken = true; error = why; Log.Write("LibVLC disabled, using ffmpeg: " + why); }
 
         internal static object Lib { get { Init(); return lib; } }
 
@@ -61,7 +61,7 @@ namespace IproNvrTool
                     string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "libvlc");
                     dir = Path.Combine(dir, Environment.Is64BitProcess ? "win-x64" : "win-x86");
                     MethodInfo init = core.GetMethod("Initialize", new Type[] { typeof(string) });
-                    if (init == null) throw new Exception("Core.Initialize tidak ditemukan");
+                    if (init == null) throw new Exception("Core.Initialize not found");
                     init.Invoke(null, new object[] { Directory.Exists(dir) ? dir : null });
 
                     string hw = HwOption();
@@ -91,7 +91,7 @@ namespace IproNvrTool
                     Exception e = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
                     error = e.GetType().Name + ": " + e.Message;
                     lib = null;
-                    Log.Write("LibVLC tidak bisa dipakai (" + error + "), memakai ffmpeg.");
+                    Log.Write("LibVLC cannot be used (" + error + "), using ffmpeg.");
                 }
             }
         }
@@ -99,7 +99,7 @@ namespace IproNvrTool
         /// <summary>Status di folder aplikasi untuk ditampilkan di Setup.</summary>
         public static string Describe()
         {
-            return Available ? "LibVLC aktif" : "LibVLC tidak tersedia" + (error != null ? " (" + error + ")" : "");
+            return Available ? "LibVLC active" : "LibVLC not available" + (error != null ? " (" + error + ")" : "");
         }
 
         // ---------- Win32: jendela video VLC dibuat tembus-klik supaya klik/drag/scroll tetap sampai ke kontrol tile ----------

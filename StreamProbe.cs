@@ -14,7 +14,7 @@ namespace IproNvrTool
         public double Fps;
         public override string ToString()
         {
-            if (Width <= 0 || Height <= 0) return Codec + " (ukuran belum terbaca)";
+            if (Width <= 0 || Height <= 0) return Codec + " (size not read yet)";
             return Codec + " " + Width + "x" + Height + (Fps > 0 ? " " + Fps.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "fps" : "");
         }
     }
@@ -88,7 +88,7 @@ namespace IproNvrTool
             {
                 string last = "";
                 foreach (string line in text.Split('\n')) if (line.Trim().Length > 0) last = line.Trim();
-                error = last.Length > 0 ? last : "tidak ada respons";
+                error = last.Length > 0 ? last : "no response";
                 return null;
             }
             var si = new StreamInfo();

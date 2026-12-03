@@ -32,7 +32,7 @@ namespace IproNvrTool
         {
             try { DoDownload(nvr, channel, startLocal, endLocal, kind, folder, job, status); }
             catch (Exception ex) { if (job.Result.Length == 0) job.Result = "Error: " + ex.Message; Log.Write("Download " + BrandName + ": " + ex.Message); }
-            if (job.Cancel) job.Result = "Dibatalkan.";
+            if (job.Cancel) job.Result = "Cancelled.";
             else if (job.Result.Length == 0 || (job.Files > 0 && job.Result.StartsWith("No recording")))
                 job.Result = "Selesai: " + job.Files + " file, " + (job.Bytes / 1024) + " KB -> " + folder + (job.Warn.Length > 0 ? "  (" + job.Warn.Trim() + ")" : "");
             Log.Write("Download " + BrandName + " " + nvr.Name + " CH" + channel + ": " + job.Result);
@@ -98,7 +98,7 @@ namespace IproNvrTool
         protected void RtspDownload(NvrRecord nvr, int channel, DateTime startLocal, DateTime endLocal, string folder, DownloadJob job, Action<string> status)
         {
             string ffmpeg = FfmpegPipe.FindExe();
-            if (ffmpeg == null) { job.Result = "ffmpeg.exe tidak ditemukan (dibutuhkan untuk download lewat RTSP)."; return; }
+            if (ffmpeg == null) { job.Result = "ffmpeg.exe not found (required for downloads over RTSP)."; return; }
             DateTime s = startLocal.ToUniversalTime(), e = endLocal.ToUniversalTime();
             int total = (int)Math.Max(1, (e - s).TotalSeconds);
             string url = PlaybackSource(nvr, channel, s, e).RtspUrl;
@@ -125,7 +125,7 @@ namespace IproNvrTool
             else
             {
                 try { if (File.Exists(file)) File.Delete(file); } catch { }
-                if (!job.Cancel) { job.NoRecording = true; job.Result = "Tidak ada rekaman / playback RTSP ditolak. " + err.ToString().Trim(); }
+                if (!job.Cancel) { job.NoRecording = true; job.Result = "No recording / RTSP playback rejected. " + err.ToString().Trim(); }
             }
         }
 
@@ -229,7 +229,7 @@ namespace IproNvrTool
                 {
                     CameraListResult cl = ListCameras(ep);
                     res.CamRaw = cl.Raw;
-                    if (cl.Items.Count == 0) res.CamError = "daftar kamera kosong";
+                    if (cl.Items.Count == 0) res.CamError = "camera list is empty";
                     else res.Cameras = cl.Items;
                 }
                 catch (Exception ex) { res.CamError = ex.Message; }
@@ -304,7 +304,7 @@ namespace IproNvrTool
                 if (status != null) status("Searching recordings...");
                 List<Seg> segs = null;
                 try { segs = Search(ep, channel, startLocal.ToUniversalTime(), endLocal.ToUniversalTime()); }
-                catch (Exception ex0) { Log.Write("Hikvision search gagal, pakai RTSP: " + ex0.Message); }
+                catch (Exception ex0) { Log.Write("Hikvision search failed, using RTSP: " + ex0.Message); }
                 if (segs == null || segs.Count == 0)
                 {
                     if (status != null) status("Mencoba download lewat RTSP...");
@@ -330,16 +330,16 @@ namespace IproNvrTool
                     string raw = ffm != null ? Path.ChangeExtension(file, ".ps") : file;
                     long before = job.Bytes;
                     SaveStream(req, raw, job);
-                    if (job.Bytes - before < 1024) { try { File.Delete(raw); } catch { } job.Warn += "file " + i + " kosong (ditolak perangkat). "; continue; }
+                    if (job.Bytes - before < 1024) { try { File.Delete(raw); } catch { } job.Warn += "file " + i + " is empty (rejected by the device). "; continue; }
                     job.Files++;
                     if (ffm != null && !job.Cancel)
                     {
-                        if (status != null) status("Konversi ke mp4 " + i + "/" + segs.Count + "...");
+                        if (status != null) status("Converting to mp4 " + i + "/" + segs.Count + "...");
                         string err;
                         if (ConvertToMp4(ffm, raw, file, VideoOnly(kind), out err)) { try { File.Delete(raw); } catch { } }
-                        else job.Warn += "konversi mp4 gagal (file .ps disimpan): " + (err.Length > 120 ? err.Substring(0, 120) : err) + " ";
+                        else job.Warn += "mp4 conversion failed (.ps file kept): " + (err.Length > 120 ? err.Substring(0, 120) : err) + " ";
                     }
-                    else if (WantMp4(kind) && i == 1) job.Warn += "ffmpeg.exe tidak ditemukan: file mentah dari perangkat, belum dikonversi. ";
+                    else if (WantMp4(kind) && i == 1) job.Warn += "ffmpeg.exe not found: raw device file kept, not converted. ";
                 }
             }
             catch (Exception ex)
@@ -391,7 +391,7 @@ namespace IproNvrTool
                 {
                     CameraListResult cl = ListCameras(ep);
                     res.CamRaw = cl.Raw;
-                    if (cl.Items.Count == 0) res.CamError = "daftar kamera kosong";
+                    if (cl.Items.Count == 0) res.CamError = "camera list is empty";
                     else res.Cameras = cl.Items;
                 }
                 catch (Exception ex) { res.CamError = ex.Message; }
@@ -484,7 +484,7 @@ namespace IproNvrTool
                 string body = "{\"method\":\"global.login\",\"session\":\"" + sid + "\",\"params\":{\"userName\":\"" + ep.Username.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\",\"password\":\"" + h
                     + "\",\"clientType\":\"Web3.0\",\"authorityType\":\"Default\",\"passwordType\":\"Default\"},\"id\":2}";
                 string r2 = Post(ep, "/RPC2_Login", body, "application/json", 15000);
-                if (r2.IndexOf("\"result\":true", StringComparison.OrdinalIgnoreCase) < 0 && r2.IndexOf("\"result\": true", StringComparison.OrdinalIgnoreCase) < 0) { err = "RPC2 login ditolak: " + (r2.Length > 100 ? r2.Substring(0, 100) : r2); return null; }
+                if (r2.IndexOf("\"result\":true", StringComparison.OrdinalIgnoreCase) < 0 && r2.IndexOf("\"result\": true", StringComparison.OrdinalIgnoreCase) < 0) { err = "RPC2 login rejected: " + (r2.Length > 100 ? r2.Substring(0, 100) : r2); return null; }
                 return sid;
             }
             catch (Exception ex) { err = "RPC2: " + Describe(ex); return null; }
@@ -499,7 +499,7 @@ namespace IproNvrTool
             {
                 SaveStream(NvrSession.CreateRequest(ep, "/cgi-bin/RPC_Loadfile" + path, 30000), dav, job);
                 if (job.Bytes - before >= 1024) return true;
-                diag += "Digest: data kosong; ";
+                diag += "Digest: empty data; ";
             }
             catch (Exception ex) { if (job.Cancel) return false; diag += "Digest: " + Describe(ex) + "; "; }
             job.Bytes = before;
@@ -514,7 +514,7 @@ namespace IproNvrTool
                     rq.Headers["Cookie"] = "DhWebClientSessionID=" + sid;
                     SaveStream(rq, dav, job);
                     if (job.Bytes - before >= 1024) return true;
-                    diag += "Sesi RPC2: data kosong; ";
+                    diag += "RPC2 session: empty data; ";
                 }
                 catch (Exception ex) { if (job.Cancel) return false; diag += "Sesi RPC2: " + Describe(ex) + "; "; }
                 job.Bytes = before;
@@ -538,7 +538,7 @@ namespace IproNvrTool
                 {
                     string r = Get(ep, "/cgi-bin/mediaFileFind.cgi?action=factory.create", 15000);
                     Match om = Regex.Match(r, @"result\s*=\s*(\d+)");
-                    if (!om.Success) throw new Exception("mediaFileFind.create gagal: " + r.Trim());
+                    if (!om.Success) throw new Exception("mediaFileFind.create failed: " + r.Trim());
                     obj = om.Groups[1].Value;
                     string fr = Get(ep, "/cgi-bin/mediaFileFind.cgi?action=findFile&object=" + obj + "&condition.Channel=" + channel
                         + "&condition.StartTime=" + Uri.EscapeDataString(Ts(startLocal)) + "&condition.EndTime=" + Uri.EscapeDataString(Ts(endLocal))
@@ -559,7 +559,7 @@ namespace IproNvrTool
                     }
                     }
                 }
-                catch (Exception ex0) { searchErr = ex0.Message; Log.Write("Dahua search gagal, pakai RTSP: " + ex0.Message); }
+                catch (Exception ex0) { searchErr = ex0.Message; Log.Write("Dahua search failed, using RTSP: " + ex0.Message); }
                 if (files.Count == 0)
                 {
                     if (status != null) status("Mencoba download lewat RTSP...");
@@ -569,7 +569,7 @@ namespace IproNvrTool
                 }
                 string ffmpeg = FfmpegPipe.FindExe();
                 bool wantMp4 = WantMp4(kind);
-                if (wantMp4 && ffmpeg == null) job.Warn += "ffmpeg.exe tidak ditemukan: file disimpan sebagai .dav, bukan .mp4. ";
+                if (wantMp4 && ffmpeg == null) job.Warn += "ffmpeg.exe not found: file saved as .dav, not .mp4. ";
                 int n = 0;
                 foreach (KeyValuePair<string, string> f in files)
                 {
@@ -583,17 +583,17 @@ namespace IproNvrTool
                     if (!FetchFile(ep, path, f.Value, dav, job, out diag))
                     {
                         try { File.Delete(dav); } catch { }
-                        job.Warn += "file " + n + " ditolak DVR [" + diag + "] ";
-                        Log.Write("Dahua download ditolak: " + diag);
+                        job.Warn += "file " + n + " rejected by the DVR [" + diag + "] ";
+                        Log.Write("Dahua download rejected: " + diag);
                         continue;
                     }
                     job.Files++;
                     if (wantMp4 && ffmpeg != null && !job.Cancel)
                     {
-                        if (status != null) status("Konversi ke mp4 " + n + "/" + files.Count + "...");
+                        if (status != null) status("Converting to mp4 " + n + "/" + files.Count + "...");
                         string err;
                         if (ConvertToMp4(ffmpeg, dav, Path.ChangeExtension(dav, ".mp4"), VideoOnly(kind), out err)) { try { File.Delete(dav); } catch { } }
-                        else job.Warn += "konversi mp4 gagal (file .dav disimpan): " + (err.Length > 120 ? err.Substring(0, 120) : err) + " ";
+                        else job.Warn += "mp4 conversion failed (.dav file kept): " + (err.Length > 120 ? err.Substring(0, 120) : err) + " ";
                     }
                 }
                 if (job.Files == 0 && !job.Cancel && job.Result.Length == 0)
@@ -601,10 +601,10 @@ namespace IproNvrTool
                     // file ditemukan tetapi semua ditolak: terakhir coba lewat RTSP playback
                     string why = job.Warn;
                     job.Warn = "";
-                    if (status != null) status("Unduh file ditolak XVR, mencoba lewat RTSP...");
+                    if (status != null) status("File download rejected by the XVR, trying RTSP...");
                     RtspDownload(nvr, channel, startLocal, endLocal, folder, job, status);
-                    if (job.Files == 0) job.Result = "Download ditolak XVR. " + why + (job.Result.Length > 0 ? " | RTSP: " + job.Result : "");
-                    else job.Warn = "file asli ditolak, memakai RTSP (real-time). ";
+                    if (job.Files == 0) job.Result = "Download rejected by the XVR. " + why + (job.Result.Length > 0 ? " | RTSP: " + job.Result : "");
+                    else job.Warn = "original file rejected, using RTSP (real-time). ";
                 }
             }
             catch (Exception ex)

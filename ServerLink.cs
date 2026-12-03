@@ -29,7 +29,7 @@ namespace IproNvrTool
 
         /// <summary>Token login interaktif terakhir (dipakai untuk menyimpan group/sequence/user ke server).</summary>
         public static string UserToken;
-        public static string Status = "Mode server belum aktif";
+        public static string Status = "Server mode is not active";
         public static bool Online;
         public static DateTime LastSync;
 
@@ -75,7 +75,7 @@ namespace IproNvrTool
             catch (WebException ex)
             {
                 var resp = ex.Response as HttpWebResponse;
-                if (resp == null) throw new ApiEx(0, "Server tidak terjangkau: " + ex.Message, true);
+                if (resp == null) throw new ApiEx(0, "Server unreachable: " + ex.Message, true);
                 string msg = resp.StatusDescription;
                 try
                 {
@@ -139,7 +139,7 @@ namespace IproNvrTool
             string err; bool un;
             string saved = UserToken;
             UserRec u = Login(s.ServerUser, Secret.Unprotect(s.ServerPassEnc), out err, out un);
-            if (u == null) throw new ApiEx(un ? 0 : 401, err ?? "login gagal", un);
+            if (u == null) throw new ApiEx(un ? 0 : 401, err ?? "login failed", un);
             syncTok = UserToken;
             UserToken = saved;     // jangan menimpa token login interaktif
             return syncTok;
@@ -185,7 +185,7 @@ namespace IproNvrTool
                     if (h != null) { try { h(); } catch { } }
                 }
             }
-            catch (Exception ex) { Log.Write("Sinkron otomatis: " + ex.Message); }
+            catch (Exception ex) { Log.Write("Auto sync: " + ex.Message); }
             finally { autoBusy = 0; }
         }
 
@@ -193,7 +193,7 @@ namespace IproNvrTool
         public static string CheckNow(out bool changed)
         {
             changed = SyncNow(false, 10000);
-            return changed ? "Konfigurasi diperbarui dari server.\n\n" + Status : Status;
+            return changed ? "Configuration updated from server.\n\n" + Status : Status;
         }
 
         /// <summary>Tarik konfigurasi bila versi di server berubah (force = selalu). True bila data lokal diperbarui.</summary>
@@ -213,7 +213,7 @@ namespace IproNvrTool
                         if (!force && sv == s.ServerVersion && s.ServerVersion > 0)
                         {
                             Online = true; LastSync = DateTime.Now;
-                            Status = "Terhubung ke server (versi " + sv + "), data sudah terbaru";
+                            Status = "Connected to server (version " + sv + "), data is up to date";
                             RefreshRelay(tok);
                             return false;
                         }
@@ -223,7 +223,7 @@ namespace IproNvrTool
                         s.ServerVersion = sv;
                         try { s.Save(); } catch { }
                         Online = true; LastSync = DateTime.Now;
-                        Status = "Sinkron dari server selesai (versi " + sv + ", " + Rows(cfg, "nvrs").Count + " NVR, " + Rows(cfg, "cameras").Count + " kamera)";
+                        Status = "Sync from server completed (version " + sv + ", " + Rows(cfg, "nvrs").Count + " NVRs, " + Rows(cfg, "cameras").Count + " cameras)";
                         Log.Write(Status);
                         RefreshRelay(tok);
                         Db.RaiseChanged();
@@ -233,15 +233,15 @@ namespace IproNvrTool
                     {
                         if (ex.Code == 401 && attempt == 0) { syncTok = null; continue; }
                         Online = false;
-                        Status = ex.Unreachable ? "Server tidak terjangkau - memakai data tersimpan terakhir" : "Server menolak: " + ex.Message;
-                        Log.Write("Sinkron server: " + ex.Message);
+                        Status = ex.Unreachable ? "Server unreachable - using last saved data" : "Server rejected: " + ex.Message;
+                        Log.Write("Server sync: " + ex.Message);
                         return false;
                     }
                     catch (Exception ex)
                     {
                         Online = false;
-                        Status = "Sinkron gagal: " + ex.Message;
-                        Log.Write("Sinkron server: " + ex);
+                        Status = "Sync failed: " + ex.Message;
+                        Log.Write("Server sync: " + ex);
                         return false;
                     }
                 }
@@ -258,9 +258,9 @@ namespace IproNvrTool
                 using (SQLiteConnection c = Db.Open())
                 using (var cmd = new SQLiteCommand("VACUUM INTO '" + bak.Replace("'", "''") + "'", c))
                     cmd.ExecuteNonQuery();
-                Log.Write("Database lokal dicadangkan sebelum memakai server: " + bak);
+                Log.Write("Local database backed up before using server: " + bak);
             }
-            catch (Exception ex) { Log.Write("Cadangan database sebelum mode server gagal: " + ex.Message); }
+            catch (Exception ex) { Log.Write("Database backup before server mode failed: " + ex.Message); }
         }
 
         static void Exec(SQLiteConnection c, SQLiteTransaction tx, string sql, params object[] kv)
@@ -406,9 +406,9 @@ namespace IproNvrTool
             }
             catch (ApiEx ex)
             {
-                string m = ex.Code == 403 ? "Akun ini bukan admin server, perubahan ditolak." : ex.Message;
-                Log.Write("Simpan ke server: " + m);
-                MessageBox.Show("Gagal menyimpan ke server: " + m, "Server konfigurasi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                string m = ex.Code == 403 ? "This account is not a server admin; the change was rejected." : ex.Message;
+                Log.Write("Save to server: " + m);
+                MessageBox.Show("Failed to save to server: " + m, "Server configuration", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return null;
             }
         }

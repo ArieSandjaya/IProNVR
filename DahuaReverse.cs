@@ -96,8 +96,8 @@ namespace IproNvrTool
             try { Play(); }
             catch (Exception ex)
             {
-                Log.Write("Putar mundur " + nvr.Name + ": " + ex.Message);
-                Stopped(PositionUtc, "Putar mundur berhenti: " + ex.Message);
+                Log.Write("Reverse playback " + nvr.Name + ": " + ex.Message);
+                Stopped(PositionUtc, "Reverse playback stopped: " + ex.Message);
             }
         }
 
@@ -119,7 +119,7 @@ namespace IproNvrTool
                 bool lost = false;
                 foreach (Segment s in cur.Segments)
                 {
-                    if (s.Fatal) { Stopped(PositionUtc, "Putar mundur ditolak Dahua: " + s.Error); return; }
+                    if (s.Fatal) { Stopped(PositionUtc, "Reverse playback rejected by Dahua: " + s.Error); return; }
                     shots.AddRange(s.Shots);
                     if (s.Error.Length > 0) error = s.Error;
                     lost |= s.Broken;
@@ -129,7 +129,7 @@ namespace IproNvrTool
                 {
                     if (lost)
                     {
-                        if (++broken >= 3) { Stopped(PositionUtc, "Putar mundur berhenti: " + error); return; }
+                        if (++broken >= 3) { Stopped(PositionUtc, "Reverse playback stopped: " + error); return; }
                         if (cancel.WaitOne(1000)) return;
                         cur = Load(cur.Lo, cur.Hi);
                         continue;
@@ -137,8 +137,8 @@ namespace IproNvrTool
                     if (empty++ == 0) emptyTop = cur.Hi < start ? cur.Hi : start;
                     if (empty >= MaxEmpty)
                     {
-                        Stopped(cur.Lo, "Tidak ada rekaman antara " + Clock(cur.Lo) + " dan " + Clock(emptyTop)
-                            + ".\nTekan putar mundur lagi untuk mencari lebih jauh, atau klik garis waktu."
+                        Stopped(cur.Lo, "No recording between " + Clock(cur.Lo) + " and " + Clock(emptyTop)
+                            + ".\nPress reverse again to search further back, or click the timeline."
                             + (error.Length > 0 ? "\n" + error : ""));
                         return;
                     }
@@ -150,7 +150,7 @@ namespace IproNvrTool
 
                 foreach (Segment s in cur.Segments)
                     if (s.Shots.Count == 0 && !seen.ContainsKey(s.Ch))
-                        Say(s.Ch, "Tidak ada rekaman pada waktu ini." + (s.Error.Length > 0 ? "\n" + s.Error : ""));
+                        Say(s.Ch, "No recording at this time." + (s.Error.Length > 0 ? "\n" + s.Error : ""));
 
                 shots.Sort(delegate(Shot a, Shot b) { return b.T.CompareTo(a.T); });
                 if (!clock.IsRunning) clock.Start();
@@ -205,7 +205,7 @@ namespace IproNvrTool
                     seg.Ch = chans[k];
                     slots.Wait();
                     try { if (!closed) seg = LoadChannel(chans[k], lo, hi); }
-                    catch (Exception ex) { seg.Error = ex.Message; Log.Write("Putar mundur CAM " + chans[k] + ": " + ex.Message); }
+                    catch (Exception ex) { seg.Error = ex.Message; Log.Write("Reverse playback CAM " + chans[k] + ": " + ex.Message); }
                     finally
                     {
                         slots.Release();
@@ -261,7 +261,7 @@ namespace IproNvrTool
                 {
                     var dav = new DavReader(net);
                     string head = dav.Peek(120);
-                    if (head.Length == 0) seg.Error = "Perangkat tidak mengirim data.";
+                    if (head.Length == 0) seg.Error = "The device did not send any data.";
                     else if (head.StartsWith("Error", StringComparison.OrdinalIgnoreCase) || head.StartsWith("<", StringComparison.Ordinal))
                         seg.Error = "Jawaban perangkat: " + head.Replace("\r", " ").Replace("\n", " ").Trim();
                     else if (head.StartsWith("DHAV", StringComparison.Ordinal) || head.StartsWith("DAHUA", StringComparison.Ordinal))
@@ -296,7 +296,7 @@ namespace IproNvrTool
                 seg.Error = DahuaDriver.Describe(ex);
                 if (hr != null) seg.Fatal = hr.StatusCode == HttpStatusCode.Unauthorized || hr.StatusCode == HttpStatusCode.Forbidden;
                 if (hr == null || (int)hr.StatusCode >= 500) seg.Broken = true;    // sibuk / terputus: boleh dicoba lagi
-                Log.Write("Putar mundur " + nvr.Name + " CAM " + ch + ": " + seg.Error);
+                Log.Write("Reverse playback " + nvr.Name + " CAM " + ch + ": " + seg.Error);
                 if (hr != null) return seg;
             }
             finally
@@ -322,7 +322,7 @@ namespace IproNvrTool
             if (r.Count == 0 && err != null)
             {
                 seg.Error = err.Length > 160 ? err.Substring(err.Length - 160) : err;
-                Log.Write("Putar mundur CAM " + seg.Ch + ": dekode: " + seg.Error);
+                Log.Write("Reverse playback CAM " + seg.Ch + ": decode: " + seg.Error);
             }
             return r;
         }

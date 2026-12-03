@@ -17,7 +17,7 @@ namespace IproNvrTool
             {
                 if (!AppLifecycle.AcquireSingleInstance())
                 {
-                    MessageBox.Show("Aplikasi sudah berjalan.", "AMAN 300");
+                    MessageBox.Show("The application is already running.", "AMAN 300");
                     return;
                 }
                 bool sup = false;
@@ -61,7 +61,7 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Gagal memulai tampilan ASM300: " + ex.Message + "\n\nMembuka tampilan klasik.", "AMAN 300");
+                MessageBox.Show("Failed to start the ASM300 view: " + ex.Message + "\n\nMembuka tampilan klasik.", "AMAN 300");
                 Application.Run(new MainForm());
                 return;
             }

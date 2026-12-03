@@ -27,14 +27,14 @@ namespace IproNvrTool
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
 
             var f1 = Ui.Flow();
-            f1.Controls.Add(Ui.Btn("Ambil Error Log", delegate { LoadLog(); }));
+            f1.Controls.Add(Ui.Btn("Get Error Log", delegate { LoadLog(); }));
             var f2 = Ui.Flow();
-            f2.Controls.Add(Ui.Btn("Ambil Info HDD / Periode Rekaman", delegate { LoadHdd(); }));
+            f2.Controls.Add(Ui.Btn("Get HDD Info / Recording Period", delegate { LoadHdd(); }));
             lblStatus = Ui.Lbl("");
             f2.Controls.Add(lblStatus);
 
-            gridLog = MakeGrid(new string[] { "No", "Waktu (lokal NVR)", "Summertime", "Error", "Zona" });
-            gridHdd = MakeGrid(new string[] { "Disk", "Kapasitas", "Sisa", "Rekaman tertua", "Rekaman terbaru" });
+            gridLog = MakeGrid(new string[] { "No", "Time (NVR local)", "Summertime", "Error", "Zone" });
+            gridHdd = MakeGrid(new string[] { "Disk", "Capacity", "Free", "Oldest recording", "Newest recording" });
 
             txtRaw = new TextBox();
             txtRaw.Multiline = true;
@@ -130,7 +130,7 @@ namespace IproNvrTool
                             string newest = p.Length > 8 ? (p[6].Trim() + " " + p[8].Trim()).Trim() : "";
                             gridHdd.Rows.Add(p[0].Trim(), p[1].Trim(), p[2].Trim(), oldest, newest);
                         }
-                        lblStatus.Text = "(R) = HDD sedang merekam";
+                        lblStatus.Text = "(R) = HDD is recording";
                     });
                 }
                 catch (Exception ex) { Log.Write("Info HDD: " + ex.Message); }

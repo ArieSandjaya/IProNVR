@@ -33,25 +33,25 @@ namespace IproNvrTool
             dtpEnd = MakePicker(DateTime.Now.AddMinutes(-10));
             cmbKind = Ui.Combo(new string[]
             {
-                "MP4 (dengan audio)", "MP4VO (tanpa audio)", "N3 (N3R + N3A, proprietary)", "N3VO (N3R tanpa audio)", "LIST (info N3N)"
+                "MP4 (with audio)", "MP4VO (no audio)", "N3 (N3R + N3A, proprietary)", "N3VO (N3R, no audio)", "LIST (N3N info)"
             }, 1, 190);
             // jam di pemilih waktu = jam lokal PC; secara default dikonversi ke UTC (sama seperti pengaturan download utama)
-            cmbZone = Ui.Combo(new string[] { "UTC", "Waktu lokal PC" }, AppSettings.Current.DownloadTimeUtc ? 1 : 0, 110);
+            cmbZone = Ui.Combo(new string[] { "UTC", "PC local time" }, AppSettings.Current.DownloadTimeUtc ? 1 : 0, 110);
             txtFolder = Ui.Txt(AppSettings.Current.ResolveDownloadFolder(), 320);
             btnGo = Ui.Btn("Download", delegate { Go(); });
-            lblStatus = Ui.Lbl("Siap. Rentang maksimal 1 jam; detik awal selalu 00.");
+            lblStatus = Ui.Lbl("Ready. Maximum range 1 hour; the start second is always 00.");
 
-            f.Controls.Add(Ui.Lbl("Kamera"));
+            f.Controls.Add(Ui.Lbl("Camera"));
             f.Controls.Add(numCam);
-            f.Controls.Add(Ui.Lbl("Mulai"));
+            f.Controls.Add(Ui.Lbl("Start"));
             f.Controls.Add(dtpStart);
-            f.Controls.Add(Ui.Lbl("Selesai"));
+            f.Controls.Add(Ui.Lbl("End"));
             f.Controls.Add(dtpEnd);
-            f.Controls.Add(Ui.Lbl("Waktu input dianggap"));
+            f.Controls.Add(Ui.Lbl("Input time is treated as"));
             f.Controls.Add(cmbZone);
-            f.Controls.Add(Ui.Lbl("Jenis"));
+            f.Controls.Add(Ui.Lbl("Type"));
             f.Controls.Add(cmbKind);
-            f.Controls.Add(Ui.Lbl("Simpan ke"));
+            f.Controls.Add(Ui.Lbl("Save to"));
             f.Controls.Add(txtFolder);
             f.Controls.Add(Ui.Btn("...", delegate
             {
@@ -59,14 +59,14 @@ namespace IproNvrTool
                 if (d != null) txtFolder.Text = d;
             }));
             f.Controls.Add(btnGo);
-            f.Controls.Add(Ui.Btn("Batal", delegate { Cancel(); }));
+            f.Controls.Add(Ui.Btn("Cancel", delegate { Cancel(); }));
 
             var note = new Label();
             note.AutoSize = true;
             note.Dock = DockStyle.Top;
             note.Padding = new Padding(8);
-            note.Text = "Catatan: spec tidak menyebut zona waktu STARTTIME/ENDTIME untuk download (playback memakai UTC). "
-                + "Jika hasil tidak sesuai, coba ganti pilihan zona waktu. N3R/N3A butuh viewer i-PRO.";
+            note.Text = "Note: the spec does not state the STARTTIME/ENDTIME time zone for downloads (playback uses UTC). "
+                + "If the result is wrong, try the other time zone option. N3R/N3A need the i-PRO viewer.";
 
             var status = new Panel();
             status.Dock = DockStyle.Top;
@@ -107,7 +107,7 @@ namespace IproNvrTool
             if (running) return;
             DateTime s = dtpStart.Value;
             DateTime e = dtpEnd.Value;
-            if (e <= s) { MessageBox.Show("Waktu selesai harus setelah waktu mulai."); return; }
+            if (e <= s) { MessageBox.Show("The end time must be after the start time."); return; }
             if ((e - s).TotalMinutes > 60.0) { MessageBox.Show("Rentang maksimal 1 jam per download (spec)."); return; }
             if (cmbZone.SelectedIndex == 1) { s = s.ToUniversalTime(); e = e.ToUniversalTime(); }
 
@@ -130,7 +130,7 @@ namespace IproNvrTool
                 catch (Exception ex)
                 {
                     if (!cancel) { Log.Write("Download: " + ex.Message); SetStatus("Error: " + ex.Message); }
-                    else SetStatus("Dibatalkan.");
+                    else SetStatus("Cancelled.");
                 }
                 finally
                 {
@@ -162,7 +162,7 @@ namespace IproNvrTool
             string dest = Path.Combine(folder, finalName);
             if (File.Exists(dest)) File.Delete(dest);
             File.Move(curPath, dest);
-            Log.Write("Download selesai: " + dest);
+            Log.Write("Download finished: " + dest);
             curPath = null;
             return true;
         }
@@ -171,7 +171,7 @@ namespace IproNvrTool
         void RunList(string st, string en, int cam, string folder)
         {
             Directory.CreateDirectory(folder);
-            SetStatus("Meminta data...");
+            SetStatus("Requesting data...");
             req = Sessions.Util.Request("httpdl.cgi", "STARTTIME=" + st + "&ENDTIME=" + en + "&KIND=LIST&CAM=" + cam + "&PC=AS60", 60000);
             req.ReadWriteTimeout = 120000;
             byte[] body;
@@ -179,11 +179,11 @@ namespace IproNvrTool
             using (var resp = (HttpWebResponse)req.GetResponse())
             using (Stream net = resp.GetResponseStream())
             {
-                type = "HTTP " + (int)resp.StatusCode + ", Content-Type: " + (string.IsNullOrEmpty(resp.ContentType) ? "(kosong)" : resp.ContentType);
+                type = "HTTP " + (int)resp.StatusCode + ", Content-Type: " + (string.IsNullOrEmpty(resp.ContentType) ? "(empty)" : resp.ContentType);
                 body = RecList.ReadBody(net);
             }
-            if (cancel) { SetStatus("Dibatalkan."); return; }
-            Log.Write("Download LIST CAM " + cam + " " + st + " - " + en + " -> " + type + ", " + body.Length + " byte");
+            if (cancel) { SetStatus("Cancelled."); return; }
+            Log.Write("Download LIST CAM " + cam + " " + st + " - " + en + " -> " + type + ", " + body.Length + " bytes");
 
             RecList.Result r = RecList.Parse(body);
             string msg;
@@ -191,16 +191,16 @@ namespace IproNvrTool
             {
                 string rawPath = Path.Combine(folder, "respon_LIST_cam" + cam + "_" + st + ".bin");
                 File.WriteAllBytes(rawPath, body);
-                msg = r.Error + " " + type + ", diterima " + body.Length + " byte.\nRespon asli NVR disimpan: " + rawPath;
+                msg = r.Error + " " + type + ", received " + body.Length + " bytes.\nThe original NVR response was saved: " + rawPath;
             }
             else if (r.Segments.Count == 0)
-                msg = "Tidak ada rekaman pada rentang waktu itu. Coba ganti pilihan \"Waktu input dianggap\" (UTC / lokal) atau pilih jam yang pasti ada rekamannya.";
+                msg = "No recording in that time range. Try changing \"Input time is treated as\" (UTC / local) or pick a time that surely has a recording.";
             else
             {
                 string path = Path.Combine(folder, "LIST_cam" + cam + "_" + st + ".n3n");
                 File.WriteAllText(path, r.Text);
                 r.Segments.Sort(delegate(RecSegment x, RecSegment y) { return x.StartUtc.CompareTo(y.StartUtc); });
-                msg = "Selesai: " + r.Segments.Count + " bagian rekaman -> " + path + "\nWaktu lokal PC: ";
+                msg = "Finished: " + r.Segments.Count + " recording parts -> " + path + "\nPC local time: ";
                 for (int i = 0; i < r.Segments.Count && i < 4; i++)
                 {
                     RecSegment s = r.Segments[i];
@@ -216,7 +216,7 @@ namespace IproNvrTool
         void Run(string st, string en, string kind, int cam, string folder)
         {
             Directory.CreateDirectory(folder);
-            SetStatus("Meminta data...");
+            SetStatus("Requesting data...");
             req = Sessions.Util.Request("httpdl.cgi",
                 "STARTTIME=" + st + "&ENDTIME=" + en + "&KIND=" + kind + "&CAM=" + cam + "&PC=AS60", 60000);
             req.ReadWriteTimeout = 120000;
@@ -236,7 +236,7 @@ namespace IproNvrTool
                 using (var raw = new FileStream(rawPath, FileMode.Create, FileAccess.Write))
                 using (var stream = new CaptureStream(net, raw, 64 * 1024))
                 {
-                    type = "HTTP " + (int)resp.StatusCode + ", Content-Type: " + (string.IsNullOrEmpty(resp.ContentType) ? "(kosong)" : resp.ContentType);
+                    type = "HTTP " + (int)resp.StatusCode + ", Content-Type: " + (string.IsNullOrEmpty(resp.ContentType) ? "(empty)" : resp.ContentType);
                     Log.Write("Download " + kind + " CAM " + cam + " " + st + " - " + en + " -> " + type);
                     try
                     {
@@ -249,9 +249,9 @@ namespace IproNvrTool
                             string status = p.H("X-RecData-Satus");
                             if (status.Length == 0) status = p.H("X-RecData-Status");
 
-                            if (status == "1") reason = "Tidak ada rekaman pada rentang waktu itu. Coba ganti pilihan \"Waktu input dianggap\" (UTC / lokal) atau pilih jam yang pasti ada rekamannya.";
-                            if (status == "2") reason = "Codec tidak kompatibel (MP4 tidak bisa untuk JPEG). Pilih N3.";
-                            if (status == "3") reason = "NVR sedang sibuk (terlalu banyak proses bersamaan). Coba lagi nanti.";
+                            if (status == "1") reason = "No recording in that time range. Try changing \"Input time is treated as\" (UTC / local) or pick a time that surely has a recording.";
+                            if (status == "2") reason = "Incompatible codec (MP4 is not possible for JPEG). Choose N3.";
+                            if (status == "3") reason = "NVR busy (too many simultaneous jobs). Try again later.";
                             if (reason != null) break;
 
                             if (prev.Length > 0 && temp.Length > 0 && Finish(ref cur, ref curPath, prev, folder)) files++;
@@ -264,7 +264,7 @@ namespace IproNvrTool
                             {
                                 cur.Write(p.Body, 0, p.Body.Length);
                                 total += p.Body.Length;
-                                SetStatus("Mengunduh... " + (total / 1024) + " KB");
+                                SetStatus("Downloading... " + (total / 1024) + " KB");
                             }
                             if (prev.Length > 0 && temp.Length == 0 && Finish(ref cur, ref curPath, prev, folder)) files++;
                         }
@@ -282,20 +282,20 @@ namespace IproNvrTool
                 if (cur != null)
                 {
                     cur.Dispose();
-                    Log.Write("Download tidak lengkap, file sementara: " + curPath);
+                    Log.Write("Download incomplete, temporary file: " + curPath);
                 }
             }
-            if (cancel) { SetStatus("Dibatalkan."); return; }
+            if (cancel) { SetStatus("Cancelled."); return; }
 
             bool keepRaw = received > 0 && files == 0 && total == 0;
             if (!keepRaw) { try { File.Delete(rawPath); } catch { } }
 
             string msg;
             if (reason != null) msg = reason;
-            else if (files == 0 && curPath == null) msg = "Tidak ada file yang dihasilkan. " + type + ", diterima " + received + " byte.";
-            else msg = files > 0 ? "Selesai: " + files + " file, " + (total / 1024) + " KB -> " + folder : "Download belum selesai.";
-            if (curPath != null) msg += " File sementara (belum lengkap): " + curPath;
-            if (parseError != null) msg += " Kesalahan: " + parseError;
+            else if (files == 0 && curPath == null) msg = "No file was produced. " + type + ", received " + received + " bytes.";
+            else msg = files > 0 ? "Finished: " + files + " files, " + (total / 1024) + " KB -> " + folder : "Download not finished.";
+            if (curPath != null) msg += " Temporary file (incomplete): " + curPath;
+            if (parseError != null) msg += " Error: " + parseError;
             if (keepRaw) msg += "\nRespon asli NVR disimpan: " + rawPath;
             Log.Write("Download: " + msg);
             SetStatus(msg);

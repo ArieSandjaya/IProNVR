@@ -356,7 +356,7 @@ namespace IproNvrTool
             Log.Line += delegate(string line)
             {
                 string l = line.ToLowerInvariant();
-                if (l.Contains("gagal") || l.Contains("error") || l.Contains("terputus") || l.Contains("timeout") || l.Contains("tidak dapat"))
+                if (l.Contains("gagal") || l.Contains("error") || l.Contains("terputus") || l.Contains("timeout") || l.Contains("tidak dapat") || l.Contains("fail") || l.Contains("disconnect") || l.Contains("cannot") || l.Contains("could not") || l.Contains("rejected"))
                 {
                     var e = new LogEntry();
                     e.Source = "aplikasi";
@@ -432,7 +432,7 @@ namespace IproNvrTool
                 {
                     var ok = new LogEntry();
                     ok.Source = n.Name;
-                    ok.Text = "NVR tersambung kembali";
+                    ok.Text = "NVR reconnected";
                     ok.NvrId = n.Id;
                     Events.Add(Events.Device, ok, false);
                 }
@@ -455,8 +455,8 @@ namespace IproNvrTool
             foreach (CamStatus s in res.Items) if (s.Status != 0 && Dir.Cam(n.Id, s.Channel) == null) { missing = true; break; }
             if (missing && autoFilled.Add(n.Id))
             {
-                try { Db.SaveCameraList(n.Id, res.Items, res.Raw); Log.Write("Monitor " + n.Name + ": " + res.Items.Count + " kamera dari NVR disimpan otomatis."); }
-                catch (Exception ex) { Log.Write("Monitor " + n.Name + ": simpan daftar kamera gagal: " + ex.Message); autoFilled.Remove(n.Id); }
+                try { Db.SaveCameraList(n.Id, res.Items, res.Raw); Log.Write("Monitor " + n.Name + ": " + res.Items.Count + " cameras from the NVR saved automatically."); }
+                catch (Exception ex) { Log.Write("Monitor " + n.Name + ": saving camera list failed: " + ex.Message); autoFilled.Remove(n.Id); }
             }
 
             foreach (CamStatus s in res.Items)
@@ -470,7 +470,7 @@ namespace IproNvrTool
                 {
                     var e = new LogEntry();
                     e.Source = n.Name + " / " + Dir.CamName(n.Id, s.Channel);
-                    e.Text = "Koneksi kamera terputus (CAM " + s.Channel + ")";
+                    e.Text = "Camera connection lost (CAM " + s.Channel + ")";
                     e.NvrId = n.Id;
                     e.Channel = s.Channel;
                     Events.Add(Events.Device, e, true);
@@ -479,7 +479,7 @@ namespace IproNvrTool
                 {
                     var e = new LogEntry();
                     e.Source = n.Name + " / " + Dir.CamName(n.Id, s.Channel);
-                    e.Text = "Koneksi kamera pulih (CAM " + s.Channel + ")";
+                    e.Text = "Camera connection restored (CAM " + s.Channel + ")";
                     e.NvrId = n.Id;
                     e.Channel = s.Channel;
                     Events.Add(Events.Device, e, false);
@@ -491,7 +491,7 @@ namespace IproNvrTool
                 foreach (DiskRecord d in NvrDrivers.For(n).ListDisks(ep)) if (d.Recording) rec = true;
                 Dir.SetNvrRecording(n.Id, rec);
             }
-            catch (Exception ex) { Log.Write("Monitor " + n.Name + ": info HDD tidak terbaca: " + ex.Message); }
+            catch (Exception ex) { Log.Write("Monitor " + n.Name + ": HDD info unreadable: " + ex.Message); }
             Dir.RaiseStatusChanged();
 
             if (AppSettings.Current.ErrLogPoll) PollErrorLog(n, ep);

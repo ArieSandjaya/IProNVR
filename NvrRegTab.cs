@@ -13,7 +13,7 @@ namespace IproNvrTool
     {
         const int ProbeGapMs = 3000; // spec: jeda >= 3 dtk antar perintah (deteksi stream opsional)
 
-        /// <summary>Dipicu saat pengguna menekan "Pakai Sebagai Koneksi Aktif".</summary>
+        /// <summary>Dipicu saat pengguna menekan "Use As Active Connection".</summary>
         public event Action<NvrRecord> UseAsActive;
 
         TextBox txtName, txtHost, txtUser, txtPass, txtModel, txtLocation, txtNotes, txtInfo;
@@ -54,13 +54,13 @@ namespace IproNvrTool
             gridNvr.MultiSelect = false;
             gridNvr.Columns.Add("id", "Id");
             gridNvr.Columns[0].Visible = false;
-            gridNvr.Columns.Add("nama", "Nama NVR");
-            gridNvr.Columns.Add("alamat", "Alamat");
+            gridNvr.Columns.Add("nama", "NVR name");
+            gridNvr.Columns.Add("alamat", "Address");
             gridNvr.Columns.Add("status", "Status");
-            gridNvr.Columns.Add("kamera", "Kamera (normal / error / tercatat)");
-            gridNvr.Columns.Add("dicek", "Terakhir dites");
-            gridNvr.Columns.Add("scan", "Terakhir ambil daftar kamera");
-            gridNvr.Columns.Add("hasil", "Ringkasan");
+            gridNvr.Columns.Add("kamera", "Cameras (normal / error / recorded)");
+            gridNvr.Columns.Add("dicek", "Last tested");
+            gridNvr.Columns.Add("scan", "Last camera list fetch");
+            gridNvr.Columns.Add("hasil", "Summary");
             gridNvr.SelectionChanged += delegate { if (!loading) SyncSelection(); };
             root.Controls.Add(gridNvr, 0, 1);
 
@@ -69,9 +69,9 @@ namespace IproNvrTool
             prog.Width = 320;
             prog.Margin = new Padding(6, 8, 6, 3);
             lblProg = Ui.Lbl("");
-            btnCancel = Ui.Btn("Batalkan proses", delegate { if (cts != null) cts.Cancel(); });
+            btnCancel = Ui.Btn("Cancel process", delegate { if (cts != null) cts.Cancel(); });
             btnCancel.Enabled = false;
-            pf.Controls.Add(Ui.Lbl("Daftar kamera NVR terpilih:"));
+            pf.Controls.Add(Ui.Lbl("Cameras of the selected NVR:"));
             pf.Controls.Add(prog);
             pf.Controls.Add(btnCancel);
             pf.Controls.Add(lblProg);
@@ -82,16 +82,16 @@ namespace IproNvrTool
             gridCam.Columns.Add("id", "Id");
             gridCam.Columns[0].Visible = false;
             AddCamCol("kanal", "Kanal", true, 50);
-            AddCamCol("nama", "Nama kamera", false, 150);
-            AddCamCol("ip", "IP kamera", false, 110);
-            AddCamCol("lokasi", "Lokasi", false, 130);
-            AddCamCol("catatan", "Catatan", false, 150);
-            AddCamCol("status", "Status di NVR", true, 150);
+            AddCamCol("nama", "Camera name", false, 150);
+            AddCamCol("ip", "Camera IP", false, 110);
+            AddCamCol("lokasi", "Location", false, 130);
+            AddCamCol("catatan", "Note", false, 150);
+            AddCamCol("status", "Status on the NVR", true, 150);
             AddCamCol("codec", "Codec", true, 60);
             AddCamCol("res", "Resolusi", true, 80);
             AddCamCol("fps", "FPS", true, 45);
-            AddCamCol("seen", "Terakhir normal", true, 110);
-            AddCamCol("detail", "Hasil deteksi stream", true, 180);
+            AddCamCol("seen", "Last normal", true, 110);
+            AddCamCol("detail", "Stream detection result", true, 180);
             AddCamCol("rtsp", "RTSP substream (opsional, menimpa template)", false, 260);
             // klik dua kali = dialog konfigurasi kamera; edit sel lewat F2 supaya tidak bentrok dengan klik dua kali
             gridCam.EditMode = DataGridViewEditMode.EditOnF2;
@@ -99,10 +99,10 @@ namespace IproNvrTool
             root.Controls.Add(gridCam, 0, 3);
 
             var cf = Ui.Flow();
-            cf.Controls.Add(Ui.Btn("Simpan perubahan kamera", delegate { SaveCameras(); }));
-            cf.Controls.Add(Ui.Btn("Tambah kanal manual...", delegate { AddCamera(); }));
-            cf.Controls.Add(Ui.Btn("Hapus kamera terpilih", delegate { DeleteCameras(); }));
-            cf.Controls.Add(Ui.Lbl("Klik dua kali baris kamera = buka detail konfigurasi (ada tombol Lihat video). Isi Nama/IP/Lokasi/Catatan: pilih sel, tekan F2 (tidak ditimpa saat ambil ulang daftar)."));
+            cf.Controls.Add(Ui.Btn("Save camera changes", delegate { SaveCameras(); }));
+            cf.Controls.Add(Ui.Btn("Add channel manually...", delegate { AddCamera(); }));
+            cf.Controls.Add(Ui.Btn("Delete selected cameras", delegate { DeleteCameras(); }));
+            cf.Controls.Add(Ui.Lbl("Double-click a camera row = open its configuration (has a View video button). Fill Name/IP/Location/Note: select a cell, press F2 (not overwritten when the list is fetched again)."));
             root.Controls.Add(cf, 0, 4);
 
             Controls.Add(root);
@@ -131,9 +131,9 @@ namespace IproNvrTool
             lbl.ForeColor = Color.FromArgb(255, 214, 120);
             lbl.TextAlign = ContentAlignment.MiddleLeft;
             lbl.Padding = new Padding(Asm.S(10), 0, 0, 0);
-            lbl.Text = "Mode server aktif: NVR, kamera, dan URL RTSP diatur di server (" + AppSettings.Current.ServerUrl + "). Tab ini hanya untuk melihat dan tes koneksi.";
+            lbl.Text = "Server mode is active: NVRs, cameras and RTSP URLs are managed on the server (" + AppSettings.Current.ServerUrl + "). This tab is only for viewing and testing connections.";
             var open = new Button();
-            open.Text = "Buka halaman admin";
+            open.Text = "Open admin page";
             open.Dock = DockStyle.Right;
             open.Width = Asm.S(150);
             open.Click += delegate { try { System.Diagnostics.Process.Start(AppSettings.Current.ServerUrl); } catch (Exception ex) { MessageBox.Show(ex.Message); } };
@@ -141,7 +141,7 @@ namespace IproNvrTool
             banner.Controls.Add(open);
             Controls.Add(banner);
             banner.SendToBack();
-            string[] allow = { "Tes Koneksi & Sinkron", "Lihat Respons Mentah", "Batalkan proses" };
+            string[] allow = { "Test Connection & Sync", "View Raw Response", "Cancel process" };
             LockControls(this, allow);
             gridCam.ReadOnly = true;
         }
@@ -152,7 +152,7 @@ namespace IproNvrTool
             {
                 if (c is Button)
                 {
-                    if (Array.IndexOf(allow, c.Text) < 0 && c.Text != "Buka halaman admin") c.Enabled = false;
+                    if (Array.IndexOf(allow, c.Text) < 0 && c.Text != "Open admin page") c.Enabled = false;
                 }
                 else if (c is TextBox) ((TextBox)c).ReadOnly = true;
                 else if (c is NumericUpDown || c is CheckBox) c.Enabled = false;
@@ -186,7 +186,7 @@ namespace IproNvrTool
         Control BuildForm()
         {
             var grp = new GroupBox();
-            grp.Text = "Registrasi NVR - database: " + Db.FilePath;
+            grp.Text = "NVR registration - database: " + Db.FilePath;
             grp.AutoSize = true;
             grp.Dock = DockStyle.Fill;
 
@@ -212,13 +212,13 @@ namespace IproNvrTool
             txtLocation = Ui.Txt("", 130);
             txtNotes = Ui.Txt("", 180);
             chkSkipTest = new CheckBox();
-            chkSkipTest.Text = "Simpan tanpa tes login";
+            chkSkipTest.Text = "Save without login test";
             chkSkipTest.AutoSize = true;
             chkSkipTest.Margin = new Padding(6, 8, 3, 3);
 
-            f.Controls.Add(Ui.Lbl("Nama NVR"));
+            f.Controls.Add(Ui.Lbl("NVR name"));
             f.Controls.Add(txtName);
-            f.Controls.Add(Ui.Lbl("Alamat (IP/host)"));
+            f.Controls.Add(Ui.Lbl("Address (IP/host)"));
             f.Controls.Add(txtHost);
             f.Controls.Add(Ui.Lbl("Port"));
             f.Controls.Add(numPort);
@@ -227,15 +227,15 @@ namespace IproNvrTool
             f.Controls.Add(txtUser);
             f.Controls.Add(Ui.Lbl("Password"));
             f.Controls.Add(txtPass);
-            f.Controls.Add(Ui.Lbl("Jumlah kanal"));
+            f.Controls.Add(Ui.Lbl("Channel count"));
             f.Controls.Add(numMaxCh);
             f.Controls.Add(Ui.Lbl("Brand"));
             f.Controls.Add(cmbBrand);
             f.Controls.Add(Ui.Lbl("Model"));
             f.Controls.Add(txtModel);
-            f.Controls.Add(Ui.Lbl("Lokasi"));
+            f.Controls.Add(Ui.Lbl("Location"));
             f.Controls.Add(txtLocation);
-            f.Controls.Add(Ui.Lbl("Catatan"));
+            f.Controls.Add(Ui.Lbl("Note"));
             f.Controls.Add(txtNotes);
             f.Controls.Add(chkSkipTest);
 
@@ -246,27 +246,27 @@ namespace IproNvrTool
             txtRtspTpl = Ui.Txt(Rtsp.DefaultTemplate, 420);
             txtSubParam = Ui.Txt("", 110);
             var f2 = Ui.Flow();
-            f2.Controls.Add(Ui.Lbl("Multiview/substream - user kamera"));
+            f2.Controls.Add(Ui.Lbl("Multiview/substream - camera user"));
             f2.Controls.Add(txtCamUser);
-            f2.Controls.Add(Ui.Lbl("Password kamera"));
+            f2.Controls.Add(Ui.Lbl("Camera password"));
             f2.Controls.Add(txtCamPass);
             f2.Controls.Add(Ui.Lbl("Template RTSP ({user} {pass} {ip})"));
             f2.Controls.Add(txtRtspTpl);
-            f2.Controls.Add(Ui.Lbl("Param substream NVR (opsional)"));
+            f2.Controls.Add(Ui.Lbl("NVR substream params (optional)"));
             f2.Controls.Add(txtSubParam);
 
             actions = Ui.Flow();
-            actions.Controls.Add(Ui.Btn("Registrasi Baru", delegate { NewNvr(); }));
-            actions.Controls.Add(Ui.Btn("Simpan / Registrasi", delegate { Save(); }));
-            actions.Controls.Add(Ui.Btn("Tes Koneksi & Sinkron", delegate { TestSelected(); }));
-            actions.Controls.Add(Ui.Btn("Hapus NVR", delegate { DeleteNvr(); }));
-            actions.Controls.Add(Ui.Btn("Pakai Sebagai Koneksi Aktif", delegate { Activate(); }));
+            actions.Controls.Add(Ui.Btn("New Registration", delegate { NewNvr(); }));
+            actions.Controls.Add(Ui.Btn("Save / Register", delegate { Save(); }));
+            actions.Controls.Add(Ui.Btn("Test Connection & Sync", delegate { TestSelected(); }));
+            actions.Controls.Add(Ui.Btn("Delete NVR", delegate { DeleteNvr(); }));
+            actions.Controls.Add(Ui.Btn("Use As Active Connection", delegate { Activate(); }));
             actions.Controls.Add(Ui.Lbl("|"));
-            actions.Controls.Add(Ui.Btn("Ambil Daftar Kamera", delegate { FetchSelected(); }));
-            actions.Controls.Add(Ui.Btn("Ambil Semua NVR", delegate { FetchAll(); }));
-            actions.Controls.Add(Ui.Btn("Deteksi Codec/Resolusi (opsional)", delegate { ProbeSelected(); }));
-            actions.Controls.Add(Ui.Btn("Deteksi Main/Sub + URL RTSP otomatis", delegate { ProbeSubstreams(); }));
-            actions.Controls.Add(Ui.Btn("Lihat Respons Mentah", delegate { ShowRaw(); }));
+            actions.Controls.Add(Ui.Btn("Get Camera List", delegate { FetchSelected(); }));
+            actions.Controls.Add(Ui.Btn("Get All NVRs", delegate { FetchAll(); }));
+            actions.Controls.Add(Ui.Btn("Detect Codec/Resolution (optional)", delegate { ProbeSelected(); }));
+            actions.Controls.Add(Ui.Btn("Detect Main/Sub + RTSP URL automatically", delegate { ProbeSubstreams(); }));
+            actions.Controls.Add(Ui.Btn("View Raw Response", delegate { ShowRaw(); }));
 
             txtInfo = new TextBox();
             txtInfo.Multiline = true;
@@ -302,9 +302,9 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Database SQLite tidak bisa dibuka:\n" + ex.Message
-                    + "\n\nPastikan paket NuGet System.Data.SQLite.Core ter-restore dan folder x86/x64 (SQLite.Interop.dll) ada di samping aplikasi.",
-                    "Daftar NVR", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("The SQLite database could not be opened:\n" + ex.Message
+                    + "\n\nMake sure the System.Data.SQLite.Core NuGet package is restored and the x86/x64 folder (SQLite.Interop.dll) is next to the application.",
+                    "NVR List", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -320,7 +320,7 @@ namespace IproNvrTool
                 {
                     NvrRecord n = nvrs[i];
                     int ri = gridNvr.Rows.Add(n.Id, n.Name, n.Host + ":" + n.Port + (n.UseHttps ? " (https)" : ""),
-                        n.Status.Length == 0 ? "belum dites" : n.Status, n.CameraOk + " / " + n.CameraErr + " / " + n.CameraTotal,
+                        n.Status.Length == 0 ? "not tested yet" : n.Status, n.CameraOk + " / " + n.CameraErr + " / " + n.CameraTotal,
                         Db.ToLocal(n.LastCheckedAt), Db.ToLocal(n.LastScanAt), n.LastScanSummary);
                     if (n.Id == selectId) sel = ri;
                 }
@@ -369,7 +369,7 @@ namespace IproNvrTool
                 txtCamPass.Text = "";
                 txtRtspTpl.Text = Rtsp.DefaultTemplate;
                 txtSubParam.Text = "";
-                txtInfo.Text = "NVR baru: isi data lalu tekan 'Simpan / Registrasi' (akan dites login dulu).";
+                txtInfo.Text = "New NVR: fill in the data then press 'Save / Register' (the login is tested first).";
                 return;
             }
             txtName.Text = n.Name;
@@ -389,10 +389,10 @@ namespace IproNvrTool
             txtSubParam.Text = n.SubstreamParam;
 
             var sb = new StringBuilder();
-            sb.Append("Status: ").Append(n.Status.Length == 0 ? "belum dites" : n.Status);
+            sb.Append("Status: ").Append(n.Status.Length == 0 ? "not tested yet" : n.Status);
             if (n.LastCheckedAt.Length > 0) sb.Append(" (dites ").Append(Db.ToLocal(n.LastCheckedAt)).Append(")");
             sb.Append("   |   Registrasi: ").Append(Db.ToLocal(n.RegisteredAt));
-            sb.Append("   |   Password tersimpan terenkripsi - kosongkan kolom Password jika tidak diganti.");
+            sb.Append("   |   The password is stored encrypted - leave the Password field empty to keep it.");
             if (n.LastError.Length > 0) sb.Append("\r\nError terakhir: ").Append(n.LastError);
             try
             {
@@ -402,7 +402,7 @@ namespace IproNvrTool
                       .Append(d.CapacityGb.HasValue ? d.CapacityGb + " GB" : "?")
                       .Append(" (sisa ").Append(d.RemainGb.HasValue ? d.RemainGb + " GB" : "?").Append(")")
                       .Append(d.Recording ? " [merekam]" : "");
-                    if (d.Oldest.Length > 0) sb.Append("  rekaman ").Append(d.Oldest).Append(" s/d ").Append(d.Newest);
+                    if (d.Oldest.Length > 0) sb.Append("  recordings ").Append(d.Oldest).Append(" to ").Append(d.Newest);
                 }
             }
             catch { }
@@ -427,7 +427,7 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                Log.Write("Daftar kamera: " + ex.Message);
+                Log.Write("Camera list: " + ex.Message);
             }
         }
 
@@ -461,11 +461,11 @@ namespace IproNvrTool
         {
             if (string.IsNullOrEmpty(error)) return "";
             if (error.IndexOf("401", StringComparison.Ordinal) >= 0)
-                return "User atau password salah (401 Unauthorized).\n" + error;
+                return "Wrong user or password (401 Unauthorized).\n" + error;
             if (error.IndexOf("remote name", StringComparison.OrdinalIgnoreCase) >= 0
                 || error.IndexOf("connect", StringComparison.OrdinalIgnoreCase) >= 0
                 || error.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "NVR tidak dapat dihubungi: periksa IP/port, HTTP/HTTPS, dan jaringan.\n" + error;
+                return "The NVR cannot be reached: check the IP/port, HTTP/HTTPS and the network.\n" + error;
             return error;
         }
 
@@ -489,7 +489,7 @@ namespace IproNvrTool
             string host = txtHost.Text.Trim();
             if (name.Length == 0 || host.Length == 0)
             {
-                MessageBox.Show("Nama NVR dan alamat (IP/host) wajib diisi.");
+                MessageBox.Show("NVR name and address (IP/host) are required.");
                 return;
             }
             bool isNew = current == null;
@@ -519,7 +519,7 @@ namespace IproNvrTool
                 return;
             }
 
-            SetBusy(true, "Tes login ke " + host + "...");
+            SetBusy(true, "Testing login to " + host + "...");
             NvrEndpoint ep = n.ToEndpoint();
             Task.Run(() => NvrDrivers.For(n).Test(ep)).ContinueWith(t => Ui.Post(this, delegate
             {
@@ -527,17 +527,17 @@ namespace IproNvrTool
                 RegistrationResult res = t.Result;
                 if (!res.Ok)
                 {
-                    DialogResult a = MessageBox.Show("Tes login gagal:\n" + Friendly(res.Error) + "\n\nTetap simpan NVR ini?",
-                        "Registrasi NVR", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    DialogResult a = MessageBox.Show("Login test failed:\n" + Friendly(res.Error) + "\n\nSave this NVR anyway?",
+                        "NVR Registration", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                     if (a != DialogResult.Yes) return;
-                    Persist(n, isNew, null, "GAGAL", res.Error, null, "");
+                    Persist(n, isNew, null, "FAILED", res.Error, null, "");
                 }
                 else
                 {
                     Persist(n, isNew, res.Disks, "OK", "", res.Cameras, res.CamRaw);
                     if (res.CamError.Length > 0)
-                        MessageBox.Show("NVR tersimpan, tetapi daftar kamera belum terambil:\n" + res.CamError
-                            + "\n\nCoba tombol 'Ambil Daftar Kamera' atau 'Lihat Respons Mentah'.", "Registrasi NVR");
+                        MessageBox.Show("The NVR was saved, but the camera list could not be fetched:\n" + res.CamError
+                            + "\n\nTry the 'Get Camera List' or 'View Raw Response' button.", "NVR Registration");
                 }
             }));
         }
@@ -560,24 +560,24 @@ namespace IproNvrTool
                     if (status.Length > 0) Db.SetNvrStatus(id, status, error, disks);
                     if (cams != null) Db.SaveCameraList(id, cams, camRaw);
                 }
-                Log.Write("NVR '" + n.Name + "' (" + n.Host + ":" + n.Port + ") tersimpan, status: " + (status.Length == 0 ? "belum dites" : status));
+                Log.Write("NVR '" + n.Name + "' (" + n.Host + ":" + n.Port + ") saved, status: " + (status.Length == 0 ? "not tested yet" : status));
                 RefreshNvrGrid(id);
             }
             catch (Exception ex)
             {
                 if (ex.Message.IndexOf("UNIQUE", StringComparison.OrdinalIgnoreCase) >= 0)
-                    MessageBox.Show("NVR dengan alamat " + n.Host + ":" + n.Port + " sudah terdaftar.");
+                    MessageBox.Show("An NVR with address " + n.Host + ":" + n.Port + " is already registered.");
                 else
-                    MessageBox.Show("Gagal menyimpan ke database:\n" + ex.Message);
+                    MessageBox.Show("Failed to save to the database:\n" + ex.Message);
             }
         }
 
         void TestSelected()
         {
             if (busy) return;
-            if (current == null) { MessageBox.Show("Pilih NVR di daftar dulu."); return; }
+            if (current == null) { MessageBox.Show("Select an NVR in the list first."); return; }
             NvrRecord n = current;
-            SetBusy(true, "Tes login ke " + n.Host + "...");
+            SetBusy(true, "Testing login to " + n.Host + "...");
             NvrEndpoint ep = n.ToEndpoint();
             Task.Run(() => NvrDrivers.For(n).Test(ep)).ContinueWith(t => Ui.Post(this, delegate
             {
@@ -585,56 +585,56 @@ namespace IproNvrTool
                 RegistrationResult res = t.Result;
                 try
                 {
-                    Db.SetNvrStatus(n.Id, res.Ok ? "OK" : "GAGAL", res.Ok ? "" : res.Error, res.Ok ? res.Disks : null);
+                    Db.SetNvrStatus(n.Id, res.Ok ? "OK" : "FAILED", res.Ok ? "" : res.Error, res.Ok ? res.Disks : null);
                     if (res.Ok && res.Cameras != null) Db.SaveCameraList(n.Id, res.Cameras, res.CamRaw);
                 }
-                catch (Exception ex) { Log.Write("Simpan status NVR: " + ex.Message); }
+                catch (Exception ex) { Log.Write("Save NVR status: " + ex.Message); }
                 RefreshNvrGrid(n.Id);
                 lblProg.Text = res.Ok
-                    ? "Login berhasil (UID " + res.Uid + ")" + (res.Cameras != null ? "; " + Db.Summarize(res.Cameras) : "; daftar kamera gagal: " + res.CamError)
-                    : "Login gagal: " + res.Error;
+                    ? "Login successful (UID " + res.Uid + ")" + (res.Cameras != null ? "; " + Db.Summarize(res.Cameras) : "; camera list failed: " + res.CamError)
+                    : "Login failed: " + res.Error;
             }));
         }
 
         void DeleteNvr()
         {
             if (busy) return;
-            if (current == null) { MessageBox.Show("Pilih NVR di daftar dulu."); return; }
+            if (current == null) { MessageBox.Show("Select an NVR in the list first."); return; }
             NvrRecord n = current;
-            DialogResult a = MessageBox.Show("Hapus NVR '" + n.Name + "' beserta " + n.CameraTotal + " kamera dan info HDD-nya dari database?",
-                "Hapus NVR", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            DialogResult a = MessageBox.Show("Delete NVR '" + n.Name + "' with its " + n.CameraTotal + " cameras and HDD info from the database?",
+                "Delete NVR", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (a != DialogResult.Yes) return;
             try
             {
                 Db.DeleteNvr(n.Id);
-                Log.Write("NVR '" + n.Name + "' dihapus dari database.");
+                Log.Write("NVR '" + n.Name + "' deleted from the database.");
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Gagal menghapus: " + ex.Message);
+                MessageBox.Show("Failed to delete: " + ex.Message);
             }
             RefreshNvrGrid(0);
         }
 
         void Activate()
         {
-            if (current == null) { MessageBox.Show("Pilih NVR di daftar dulu."); return; }
+            if (current == null) { MessageBox.Show("Select an NVR in the list first."); return; }
             Action<NvrRecord> h = UseAsActive;
             if (h != null) h(current);
-            lblProg.Text = "Koneksi aktif sekarang: " + current.Name + " (" + current.Host + ")";
+            lblProg.Text = "Active connection is now: " + current.Name + " (" + current.Host + ")";
         }
 
         // ===================== daftar kamera dari NVR =====================
 
         void FetchSelected()
         {
-            if (current == null) { MessageBox.Show("Pilih NVR di daftar dulu."); return; }
+            if (current == null) { MessageBox.Show("Select an NVR in the list first."); return; }
             RunFetch(new List<NvrRecord> { current });
         }
 
         void FetchAll()
         {
-            if (nvrs.Count == 0) { MessageBox.Show("Belum ada NVR terdaftar."); return; }
+            if (nvrs.Count == 0) { MessageBox.Show("No NVR registered yet."); return; }
             RunFetch(new List<NvrRecord>(nvrs));
         }
 
@@ -643,14 +643,14 @@ namespace IproNvrTool
         {
             if (busy || targets.Count == 0) return;
             long selectId = current != null ? current.Id : 0;
-            SetBusy(true, "Mengambil daftar kamera...");
+            SetBusy(true, "Fetching camera list...");
             Task.Run(() =>
             {
                 var summaries = new List<string>();
                 for (int i = 0; i < targets.Count; i++)
                 {
                     NvrRecord n = targets[i];
-                    Progress(n.Name, i, targets.Count, "mengambil daftar kamera...");
+                    Progress(n.Name, i, targets.Count, "fetching camera list...");
                     string error = null;
                     string summary = "";
                     try
@@ -659,7 +659,7 @@ namespace IproNvrTool
                         if (cl.Items.Count == 0)
                         {
                             Db.SetNvrStatus(n.Id, "OK", "", null);
-                            error = "respons tidak berisi CAM_CONNECT_nnCH (lihat 'Lihat Respons Mentah')";
+                            error = "the response does not contain CAM_CONNECT_nnCH (see 'View Raw Response')";
                             Db.SaveRawOnly(n.Id, cl.Raw);
                         }
                         else
@@ -672,7 +672,7 @@ namespace IproNvrTool
                     catch (Exception ex)
                     {
                         error = ex.Message;
-                        try { Db.SetNvrStatus(n.Id, "GAGAL", ex.Message, null); } catch { }
+                        try { Db.SetNvrStatus(n.Id, "FAILED", ex.Message, null); } catch { }
                     }
                     summaries.Add(n.Name + ": " + (error != null ? "GAGAL - " + error : summary));
                 }
@@ -681,18 +681,18 @@ namespace IproNvrTool
             {
                 SetBusy(false, "");
                 RefreshNvrGrid(selectId);
-                string text = task.IsFaulted ? "Gagal: " + task.Exception.GetBaseException().Message : string.Join(" | ", task.Result.ToArray());
+                string text = task.IsFaulted ? "Failed: " + task.Exception.GetBaseException().Message : string.Join(" | ", task.Result.ToArray());
                 lblProg.Text = text;
-                Log.Write("Daftar kamera: " + text);
+                Log.Write("Camera list: " + text);
             }));
         }
 
         void ShowRaw()
         {
-            if (current == null) { MessageBox.Show("Pilih NVR di daftar dulu."); return; }
+            if (current == null) { MessageBox.Show("Select an NVR in the list first."); return; }
             string raw = current.CamInfoRaw;
             ShowText("Respons as_getinfo.cgi?FILE=2 - " + current.Name,
-                raw.Length == 0 ? "(belum ada; tekan 'Ambil Daftar Kamera')" : raw);
+                raw.Length == 0 ? "(none yet; press 'Get Camera List')" : raw);
         }
 
         // ===================== deteksi stream (opsional) =====================
@@ -700,7 +700,7 @@ namespace IproNvrTool
         void ProbeSelected()
         {
             if (busy) return;
-            if (current == null) { MessageBox.Show("Pilih NVR di daftar dulu."); return; }
+            if (current == null) { MessageBox.Show("Select an NVR in the list first."); return; }
             var channels = new List<int>();
             long nvrId = current.Id;
             NvrEndpoint ep = current.ToEndpoint();
@@ -713,22 +713,22 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Gagal membaca daftar kamera: " + ex.Message);
+                MessageBox.Show("Failed to read the camera list: " + ex.Message);
                 return;
             }
             if (channels.Count == 0)
             {
-                MessageBox.Show("Belum ada kamera berstatus 'Terdaftar & normal'. Ambil daftar kamera dulu.");
+                MessageBox.Show("No camera has the status 'Registered & normal'. Get the camera list first.");
                 return;
             }
-            DialogResult a = MessageBox.Show("Membuka live singkat pada " + channels.Count + " kamera untuk membaca codec/resolusi/fps (jeda "
-                + (ProbeGapMs / 1000) + " dtk per perintah, resolusi butuh ffmpeg.exe). Lanjutkan?",
+            DialogResult a = MessageBox.Show("Briefly opening live view on " + channels.Count + " cameras to read codec/resolution/fps (gap "
+                + (ProbeGapMs / 1000) + " s per command, resolution needs ffmpeg.exe). Continue?",
                 "Deteksi stream", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (a != DialogResult.Yes) return;
 
             cts = new System.Threading.CancellationTokenSource();
             System.Threading.CancellationToken ct = cts.Token;
-            SetBusy(true, "Deteksi stream dimulai...");
+            SetBusy(true, "Stream detection started...");
             btnCancel.Enabled = true;
             string name = current.Name;
 
@@ -754,27 +754,27 @@ namespace IproNvrTool
                 {
                     if (r.Available) found++;
                 }
-                return name + ": " + found + " dari " + channels.Count + " kamera punya stream terdeteksi"
-                    + (canceled ? " (dibatalkan)" : "") + (error != null ? "; error: " + error : "");
+                return name + ": " + found + " of " + channels.Count + " cameras have a detected stream"
+                    + (canceled ? " (cancelled)" : "") + (error != null ? "; error: " + error : "");
             }).ContinueWith(task => Ui.Post(this, delegate
             {
                 SetBusy(false, "");
                 RefreshNvrGrid(nvrId);
-                string text = task.IsFaulted ? "Deteksi gagal: " + task.Exception.GetBaseException().Message : task.Result;
+                string text = task.IsFaulted ? "Detection failed: " + task.Exception.GetBaseException().Message : task.Result;
                 lblProg.Text = text;
-                Log.Write("Deteksi stream: " + text);
+                Log.Write("Stream detection: " + text);
             }));
         }
 
         /// <summary>Hikvision/Dahua: uji RTSP utama + sub lewat NVR/DVR itu sendiri (tanpa IP kamera); hasil dicatat di detail kamera.</summary>
         void ProbeViaDevice(NvrRecord nvr, List<CameraRecord> cams, string exe)
         {
-            if (cams.Count == 0) { MessageBox.Show("NVR ini belum punya kamera. Tes login / ambil daftar kamera dulu."); return; }
-            if (MessageBox.Show("Menguji stream utama + sub " + cams.Count + " kamera lewat " + BrandCgi.Name(nvr.Brand) + " (RTSP). Bisa beberapa menit. Lanjutkan?",
-                "Deteksi RTSP", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (cams.Count == 0) { MessageBox.Show("This NVR has no cameras yet. Test the login / get the camera list first."); return; }
+            if (MessageBox.Show("Testing the main + sub streams of " + cams.Count + " cameras through " + BrandCgi.Name(nvr.Brand) + " (RTSP). This can take several minutes. Continue?",
+                "RTSP Detection", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             cts = new System.Threading.CancellationTokenSource();
             System.Threading.CancellationToken ct = cts.Token;
-            SetBusy(true, "Uji RTSP dimulai...");
+            SetBusy(true, "RTSP test started...");
             btnCancel.Enabled = true;
             long nvrId = nvr.Id;
             string name = nvr.Name, brand = nvr.Brand;
@@ -800,7 +800,7 @@ namespace IproNvrTool
                             if (dr.SubTemplate != null)
                             {
                                 var r2 = new Db.RtspRow();
-                                r2.Id = k.Id; r2.Detail = dr.Summary() + "  [langsung ke kamera]";
+                                r2.Id = k.Id; r2.Detail = dr.Summary() + "  [directly to the camera]";
                                 r2.RtspUrl = dr.SubTemplate; r2.RtspMainUrl = dr.MainTemplate ?? "";
                                 lock (gate) { rows.Add(r2); done++; ok++; }
                                 Progress(name, done, cams.Count, "CAM " + k.Channel + ": " + r2.Detail);
@@ -814,7 +814,7 @@ namespace IproNvrTool
                         row.Id = k.Id;
                         row.Detail = (mi != null || si != null)
                             ? (mi != null ? "Main " + mi : "Main -") + " | " + (si != null ? "Sub " + si : "Sub -") + "  [via " + BrandCgi.Name(brand) + "]"
-                            : "RTSP tidak terbaca: " + (e1 ?? e2);
+                            : "RTSP could not be read: " + (e1 ?? e2);
                         lock (gate) { rows.Add(row); done++; if (mi != null || si != null) ok++; }
                         Progress(name, done, cams.Count, "CAM " + k.Channel + ": " + row.Detail);
                     });
@@ -823,15 +823,15 @@ namespace IproNvrTool
                 string err = null;
                 try { if (rows.Count > 0) Db.SetRtspResults(rows); }
                 catch (Exception ex) { err = "database: " + ex.Message; }
-                return name + ": stream terbaca untuk " + ok + " dari " + done + " kamera" + (ct.IsCancellationRequested ? " (dibatalkan)" : "") + (err != null ? "; " + err : "");
+                return name + ": stream read for " + ok + " of " + done + " cameras" + (ct.IsCancellationRequested ? " (cancelled)" : "") + (err != null ? "; " + err : "");
             }).ContinueWith(task => Ui.Post(this, delegate
             {
                 SetBusy(false, "");
                 RefreshNvrGrid(nvrId);
                 RefreshCameraGrid();
-                string text = task.IsFaulted ? "Uji gagal: " + task.Exception.GetBaseException().Message : task.Result;
+                string text = task.IsFaulted ? "Test failed: " + task.Exception.GetBaseException().Message : task.Result;
                 lblProg.Text = text;
-                Log.Write("Deteksi RTSP via perangkat: " + text);
+                Log.Write("RTSP detection via device: " + text);
             }));
         }
 
@@ -839,13 +839,13 @@ namespace IproNvrTool
         void ProbeSubstreams()
         {
             if (busy) return;
-            if (current == null) { MessageBox.Show("Pilih NVR di daftar dulu."); return; }
+            if (current == null) { MessageBox.Show("Select an NVR in the list first."); return; }
             string exe = FfmpegPipe.FindExe();
-            if (exe == null) { MessageBox.Show("Butuh ffmpeg.exe (folder aplikasi, PATH, atau isi path di Setup > Device > Koneksi)."); return; }
+            if (exe == null) { MessageBox.Show("ffmpeg.exe is required (application folder, PATH, or set its path in Setup > Device > Connection)."); return; }
             NvrRecord nvr = current;
             List<CameraRecord> cams;
             try { cams = Db.ListCameras(nvr.Id); }
-            catch (Exception ex) { MessageBox.Show("Gagal membaca daftar kamera: " + ex.Message); return; }
+            catch (Exception ex) { MessageBox.Show("Failed to read the camera list: " + ex.Message); return; }
             if (BrandCgi.Norm(nvr.Brand) != BrandCgi.Ipro)
             {
                 ProbeViaDevice(nvr, cams, exe);
@@ -855,27 +855,27 @@ namespace IproNvrTool
             foreach (CameraRecord k in cams) if (!string.IsNullOrWhiteSpace(k.IpAddress)) todo.Add(k);
             if (todo.Count == 0)
             {
-                MessageBox.Show("Tidak ada kamera dengan IP. Isi kolom 'IP kamera' dulu (pilih sel, tekan F2), lalu klik Simpan perubahan kamera.");
+                MessageBox.Show("No camera has an IP. Fill the 'Camera IP' column first (select a cell, press F2), then click Save camera changes.");
                 return;
             }
             if (string.IsNullOrEmpty(nvr.CamUser))
-                if (MessageBox.Show("User kamera di data NVR masih kosong; kamera yang butuh login akan gagal. Lanjutkan?", "Deteksi RTSP", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                if (MessageBox.Show("The camera user in the NVR data is empty; cameras that need a login will fail. Continue?", "RTSP Detection", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             bool hasExisting = false;
             foreach (CameraRecord k in todo) if (!string.IsNullOrWhiteSpace(k.RtspUrl)) hasExisting = true;
             bool overwrite = false;
             if (hasExisting)
             {
-                DialogResult o = MessageBox.Show("Sebagian kamera sudah punya URL RTSP.\nYa = timpa dengan hasil deteksi.\nTidak = biarkan URL yang sudah ada (hanya kamera kosong yang diisi).",
-                    "Deteksi RTSP", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                DialogResult o = MessageBox.Show("Some cameras already have an RTSP URL.\nYes = overwrite with the detection result.\nNo = keep the existing URLs (only empty cameras are filled).",
+                    "RTSP Detection", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (o == DialogResult.Cancel) return;
                 overwrite = o == DialogResult.Yes;
             }
-            if (MessageBox.Show("Mendeteksi URL RTSP " + todo.Count + " kamera (ONVIF, templat NVR, lalu pola merk) dan menguji tiap kandidat. Bisa beberapa menit. Lanjutkan?",
-                "Deteksi RTSP", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (MessageBox.Show("Detecting the RTSP URL of " + todo.Count + " cameras (ONVIF, NVR template, then brand patterns) and testing each candidate. This can take several minutes. Continue?",
+                "RTSP Detection", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
             cts = new System.Threading.CancellationTokenSource();
             System.Threading.CancellationToken ct = cts.Token;
-            SetBusy(true, "Deteksi RTSP dimulai...");
+            SetBusy(true, "RTSP detection started...");
             btnCancel.Enabled = true;
             long nvrId = nvr.Id;
             string name = nvr.Name;
@@ -922,16 +922,16 @@ namespace IproNvrTool
                 string err = null;
                 try { if (rows.Count > 0) Db.SetRtspResults(rows); }
                 catch (Exception ex) { err = "database: " + ex.Message; }
-                return name + ": URL RTSP ditemukan untuk " + found + " dari " + done + " kamera"
-                    + (ct.IsCancellationRequested ? " (dibatalkan)" : "") + (err != null ? "; " + err : "");
+                return name + ": RTSP URL found for " + found + " of " + done + " cameras"
+                    + (ct.IsCancellationRequested ? " (cancelled)" : "") + (err != null ? "; " + err : "");
             }).ContinueWith(task => Ui.Post(this, delegate
             {
                 SetBusy(false, "");
                 RefreshNvrGrid(nvrId);
                 RefreshCameraGrid();
-                string text = task.IsFaulted ? "Deteksi gagal: " + task.Exception.GetBaseException().Message : task.Result;
+                string text = task.IsFaulted ? "Detection failed: " + task.Exception.GetBaseException().Message : task.Result;
                 lblProg.Text = text;
-                Log.Write("Deteksi RTSP: " + text);
+                Log.Write("RTSP detection: " + text);
             }));
         }
 
@@ -993,7 +993,7 @@ namespace IproNvrTool
             {
                 foreach (CameraRecord k in Db.ListCameras(current.Id)) if (k.Id == id) { cam = k; break; }
             }
-            catch (Exception ex) { MessageBox.Show("Gagal membaca data kamera: " + ex.Message); return; }
+            catch (Exception ex) { MessageBox.Show("Failed to read the camera data: " + ex.Message); return; }
             if (cam == null) return;
             using (var d = new CameraConfigDialog(current, cam))
             {
@@ -1020,23 +1020,23 @@ namespace IproNvrTool
             try
             {
                 Db.UpdateCamerasManual(list);
-                lblProg.Text = list.Count + " kamera disimpan.";
+                lblProg.Text = list.Count + " cameras saved.";
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Gagal menyimpan: " + ex.Message);
+                MessageBox.Show("Failed to save: " + ex.Message);
             }
         }
 
         void AddCamera()
         {
-            if (current == null) { MessageBox.Show("Pilih NVR di daftar dulu."); return; }
-            string s = Ask("Tambah kamera manual", "Nomor kanal di NVR:", "");
+            if (current == null) { MessageBox.Show("Select an NVR in the list first."); return; }
+            string s = Ask("Add camera manually", "Channel number on the NVR:", "");
             if (s == null) return;
             int ch;
             if (!int.TryParse(s, out ch) || ch < 1 || ch > 256)
             {
-                MessageBox.Show("Nomor kanal tidak valid (1-256).");
+                MessageBox.Show("Invalid channel number (1-256).");
                 return;
             }
             try
@@ -1045,7 +1045,7 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Gagal menambah: " + ex.Message);
+                MessageBox.Show("Failed to add: " + ex.Message);
                 return;
             }
             RefreshNvrGrid(current.Id);
@@ -1055,11 +1055,11 @@ namespace IproNvrTool
         {
             if (current == null || gridCam.SelectedRows.Count == 0)
             {
-                MessageBox.Show("Pilih satu atau lebih baris kamera dulu.");
+                MessageBox.Show("Select one or more camera rows first.");
                 return;
             }
-            DialogResult a = MessageBox.Show("Hapus " + gridCam.SelectedRows.Count + " kamera terpilih dari database?",
-                "Hapus kamera", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            DialogResult a = MessageBox.Show("Delete " + gridCam.SelectedRows.Count + " selected cameras from the database?",
+                "Delete cameras", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (a != DialogResult.Yes) return;
             try
             {
@@ -1068,7 +1068,7 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Gagal menghapus: " + ex.Message);
+                MessageBox.Show("Failed to delete: " + ex.Message);
             }
             RefreshNvrGrid(current.Id);
         }
@@ -1122,7 +1122,7 @@ namespace IproNvrTool
                 ok.Width = 75;
                 ok.DialogResult = DialogResult.OK;
                 var cancel = new Button();
-                cancel.Text = "Batal";
+                cancel.Text = "Cancel";
                 cancel.Left = 240;
                 cancel.Top = 68;
                 cancel.Width = 75;

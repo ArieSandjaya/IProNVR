@@ -47,11 +47,11 @@ namespace IproNvrTool
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += delegate(object s, ThreadExceptionEventArgs e)
             {
-                try { Log.Write("ERROR UI tidak tertangani: " + e.Exception); } catch { }
+                try { Log.Write("Unhandled UI ERROR: " + e.Exception); } catch { }
             };
             AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e)
             {
-                try { Log.Write("FATAL tidak tertangani: " + e.ExceptionObject); } catch { }
+                try { Log.Write("Unhandled FATAL: " + e.ExceptionObject); } catch { }
             };
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += delegate(object s, System.Threading.Tasks.UnobservedTaskExceptionEventArgs e)
             {
@@ -97,7 +97,7 @@ namespace IproNvrTool
                     // UI macet > 2 menit -> matikan paksa agar supervisor menghidupkan ulang
                     if (unchecked(Environment.TickCount - _uiBeat) > 120000)
                     {
-                        Log.Write("WATCHDOG: UI tidak merespons > 120 dtk, proses dimatikan untuk restart.");
+                        Log.Write("WATCHDOG: UI not responding for > 120 s, process killed for restart.");
                         Kill();
                     }
                     LogHealth();
@@ -123,7 +123,7 @@ namespace IproNvrTool
                             DateTime at = now.Date + t;
                             if (_lastDailyCheck < at && now >= at && (now - _started).TotalMinutes > 5)
                             {
-                                Log.Write("Restart harian terjadwal (" + s.DailyRestartTime + ").");
+                                Log.Write("Scheduled daily restart (" + s.DailyRestartTime + ").");
                                 RequestRestart();
                             }
                         }
@@ -162,7 +162,7 @@ namespace IproNvrTool
                         + " MB, GC " + GC.CollectionCount(0) + "/" + GC.CollectionCount(1) + "/" + GC.CollectionCount(2)
                         + ", GDI " + GetGuiResources(me.Handle, 0) + ", USER " + GetGuiResources(me.Handle, 1)
                         + ", handle " + me.HandleCount + ", thread " + me.Threads.Count
-                        + ", ffmpeg " + nf + " proses (" + (fmem >> 20) + " MB, CPU " + fcpu.ToString("0") + " dtk)");
+                        + ", ffmpeg " + nf + " proses (" + (fmem >> 20) + " MB, CPU " + fcpu.ToString("0") + " s)");
                 }
             }
             catch { }
@@ -203,11 +203,11 @@ namespace IproNvrTool
                 }
                 catch (Exception ex)
                 {
-                    try { Log.Write("Supervisor gagal menjalankan aplikasi: " + ex.Message); } catch { }
+                    try { Log.Write("Supervisor failed to start the application: " + ex.Message); } catch { }
                     return 1;
                 }
                 if (code == 0) return 0;
-                try { Log.Write("Supervisor: aplikasi berhenti dengan kode " + code + ", dijalankan ulang."); } catch { }
+                try { Log.Write("Supervisor: application exited with code " + code + ", restarting."); } catch { }
                 // crash berulang cepat -> tunggu lebih lama agar tidak memenuhi CPU/log
                 quick = (DateTime.Now - t0).TotalSeconds < 30 ? quick + 1 : 0;
                 Thread.Sleep(Math.Min(60, 3 + quick * 5) * 1000);

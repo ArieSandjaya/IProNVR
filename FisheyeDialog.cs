@@ -60,7 +60,7 @@ namespace IproNvrTool
 
             int y = Asm.S(404);
             cmbMount.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbMount.Items.AddRange(new object[] { "Langit-langit (menghadap bawah)", "Dinding", "Meja / lantai (menghadap atas)" });
+            cmbMount.Items.AddRange(new object[] { "Ceiling (facing down)", "Wall", "Desk / floor (facing up)" });
             cmbMode.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbMode.Items.AddRange(new object[] { "Panorama", "Quad (4 sudut)", "PTZ virtual", "Panorama ganda (atas diputar 180\u00B0)" });
             SetupNum(numFov, 90, 360, 1, 0);
@@ -70,30 +70,30 @@ namespace IproNvrTool
             SetupNum(numRot, -180, 180, 1, 0);
 
             AddRow("Posisi pasang", cmbMount, 10, y, 280);
-            AddRow("Tampilan", cmbMode, 10, y + Asm.S(32), 280);
+            AddRow("View", cmbMode, 10, y + Asm.S(32), 280);
             AddRow("Sudut lensa (derajat)", numFov, 10, y + Asm.S(64), 90);
             AddRow("Pusat X (0-1)", numCx, 370, y, 90);
             AddRow("Pusat Y (0-1)", numCy, 370, y + Asm.S(32), 90);
             AddRow("Radius (x sisi pendek)", numR, 370, y + Asm.S(64), 90);
-            AddRow("Putar gambar (derajat)", numRot, 730, y, 90);
+            AddRow("Rotate picture (degrees)", numRot, 730, y, 90);
 
-            rbApp.Text = "Cara 1: dewarp di aplikasi (lensa dikalibrasi di atas)";
+            rbApp.Text = "Method 1: dewarp in the application (lens calibrated above)";
             rbApp.SetBounds(Asm.S(10), y + Asm.S(104), Asm.S(500), Asm.S(24));
             rbApp.ForeColor = Asm.Text;
-            rbCam.Text = "Cara 2: pakai stream dewarp dari kamera (RTSP)";
+            rbCam.Text = "Method 2: use the camera's dewarped stream (RTSP)";
             rbCam.SetBounds(Asm.S(10), y + Asm.S(130), Asm.S(500), Asm.S(24));
             rbCam.ForeColor = Asm.Text;
             txtUrl.SetBounds(Asm.S(30), y + Asm.S(158), Asm.S(1060), Asm.S(24));
             lblHint.SetBounds(Asm.S(30), y + Asm.S(186), Asm.S(1060), Asm.S(36));
             lblHint.ForeColor = Asm.Muted;
-            lblHint.Text = "URL RTSP stream panorama/quad yang dikeluarkan kamera (atur dulu di web kamera). Kosong = pakai URL RTSP kamera/template NVR. " +
-                           "Dengan cara 2 aplikasi tidak melakukan dewarp lagi.";
+            lblHint.Text = "RTSP URL of the panorama/quad stream output by the camera (set it up in the camera web page first). Empty = use the camera RTSP URL/NVR template. " +
+                           "With method 2 the application no longer dewarps.";
 
-            var save = new Button(); save.Text = "Simpan"; save.SetBounds(Asm.S(10), ClientSize.Height - Asm.S(44), Asm.S(110), Asm.S(32));
+            var save = new Button(); save.Text = "Save"; save.SetBounds(Asm.S(10), ClientSize.Height - Asm.S(44), Asm.S(110), Asm.S(32));
             save.Click += delegate { Save(); };
-            var cancel = new Button(); cancel.Text = "Batal"; cancel.SetBounds(Asm.S(130), ClientSize.Height - Asm.S(44), Asm.S(110), Asm.S(32));
+            var cancel = new Button(); cancel.Text = "Cancel"; cancel.SetBounds(Asm.S(130), ClientSize.Height - Asm.S(44), Asm.S(110), Asm.S(32));
             cancel.DialogResult = DialogResult.Cancel;
-            var del = new Button(); del.Text = "Hapus pengaturan fisheye"; del.SetBounds(Asm.S(250), ClientSize.Height - Asm.S(44), Asm.S(200), Asm.S(32));
+            var del = new Button(); del.Text = "Delete fisheye settings"; del.SetBounds(Asm.S(250), ClientSize.Height - Asm.S(44), Asm.S(200), Asm.S(32));
             del.Enabled = existed;
             del.Click += delegate
             {
@@ -126,7 +126,7 @@ namespace IproNvrTool
             Theme.ApplyTo(this, true);
             if (raw == null)
             {
-                lblHint.Text = "Belum ada gambar dari kamera ini: tunggu live tampil dulu, lalu buka lagi untuk kalibrasi. " + lblHint.Text;
+                lblHint.Text = "No picture from this camera yet: wait for live view to appear, then reopen for calibration. " + lblHint.Text;
             }
             Changed();
         }
@@ -206,7 +206,7 @@ namespace IproNvrTool
             rec.Enabled = true;
             if (rec.CamStream && rec.CamUrl.Length > 0 && !rec.CamUrl.StartsWith("rtsp", StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show("URL harus diawali rtsp://");
+                MessageBox.Show("The URL must start with rtsp://");
                 return;
             }
             try { Fisheye.Save(rec); }

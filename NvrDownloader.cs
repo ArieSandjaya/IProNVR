@@ -56,7 +56,7 @@ namespace IproNvrTool
             if (File.Exists(dest)) File.Delete(dest);
             File.Move(curPath, dest);
             job.Files++;
-            Log.Write("Download selesai: " + dest);
+            Log.Write("Download finished: " + dest);
             curPath = null;
         }
 
@@ -75,14 +75,14 @@ namespace IproNvrTool
                 {
                     // spec tidak menyebut zona waktu STARTTIME/ENDTIME: bila "tidak ada rekaman", coba sekali lagi dengan zona waktu sebaliknya
                     job.NoRecording = false;
-                    if (status != null) status("Tidak ada rekaman, mencoba zona waktu " + (utc ? "lokal" : "UTC") + "...");
-                    Log.Write("Download: tidak ada rekaman dengan waktu " + (utc ? "UTC" : "lokal") + ", mencoba " + (utc ? "lokal" : "UTC") + ".");
+                    if (status != null) status("No recording, trying " + (utc ? "local" : "UTC") + " time...");
+                    Log.Write("Download: no recording with " + (utc ? "UTC" : "local") + " time, trying " + (utc ? "local" : "UTC") + ".");
                     Pass(sess, channel, startLocal, endLocal, kind, folder, job, status, !utc);
                     if (job.Files > 0 || job.Bytes > 0)
                     {
                         AppSettings.Current.DownloadTimeUtc = !utc;
                         try { AppSettings.Current.Save(); } catch { }
-                        Log.Write("Download: zona waktu yang cocok = " + (!utc ? "UTC" : "lokal") + " (disimpan di pengaturan).");
+                        Log.Write("Download: matching time zone = " + (!utc ? "UTC" : "local") + " (saved in settings).");
                     }
                 }
             }
@@ -95,8 +95,8 @@ namespace IproNvrTool
             {
                 try { sess.Logout(); } catch { }
             }
-            if (job.Cancel) job.Result = "Dibatalkan.";
-            else if (job.Result.Length == 0 && job.Files == 0 && job.Bytes == 0 && job.NoRecording) job.Result = "Tidak ada rekaman pada rentang waktu itu (sudah dicoba waktu UTC dan lokal).";
+            if (job.Cancel) job.Result = "Cancelled.";
+            else if (job.Result.Length == 0 && job.Files == 0 && job.Bytes == 0 && job.NoRecording) job.Result = "No recording in that time range (tried both UTC and local time).";
             else if (job.Result.Length == 0) job.Result = "Selesai: " + job.Files + " file, " + (job.Bytes / 1024) + " KB -> " + folder;
             if (status != null) status(job.Result);
         }
@@ -141,8 +141,8 @@ namespace IproNvrTool
                         string stt = p.H("X-RecData-Satus");
                         if (stt.Length == 0) stt = p.H("X-RecData-Status");
                         if (stt == "1") { job.NoRecording = true; return !job.Cancel; }
-                        if (stt == "2") { job.Result = "Codec tidak kompatibel (MP4 tidak bisa untuk JPEG). Pilih N3R."; return false; }
-                        if (stt == "3") { job.Result = "NVR sibuk (terlalu banyak proses bersamaan). Coba lagi nanti."; return false; }
+                        if (stt == "2") { job.Result = "Incompatible codec (MP4 is not possible for JPEG). Choose N3R."; return false; }
+                        if (stt == "3") { job.Result = "NVR busy (too many simultaneous jobs). Try again later."; return false; }
 
                         if (prev.Length > 0 && temp.Length > 0) Finish(ref cur, ref curPath, prev, folder, job, kind);
                         if (temp.Length > 0 && cur == null)
@@ -175,7 +175,7 @@ namespace IproNvrTool
                 if (cur != null)
                 {
                     cur.Dispose();
-                    Log.Write("Download tidak lengkap, file sementara: " + curPath);
+                    Log.Write("Download incomplete, temporary file: " + curPath);
                 }
             }
             return !job.Cancel;

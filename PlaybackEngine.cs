@@ -206,14 +206,14 @@ namespace IproNvrTool
             ffStep = 1;
             DateTime t = utc;
             reqUtc = utc;
-            lock (channels) foreach (int c0 in channels) ChStatus(c0, "Menunggu data playback " + Asm.FormatTime(t.ToLocalTime()) + "...");
+            lock (channels) foreach (int c0 in channels) ChStatus(c0, "Waiting for playback data " + Asm.FormatTime(t.ToLocalTime()) + "...");
             worker.Post(delegate
             {
                 try { Prepare(); sess.Cmd("hdrctl.cgi", "PC=AS60&PLAYCMD=GOTODATE&2ND=OFF&TIMEF=" + Timef.Format(t) + "&SDBACKUP=0&NOTIME=ON"); }
                 catch (Exception ex)
                 {
                     Log.Write("Playback " + Nvr.Name + ": " + ex.Message);
-                    lock (channels) foreach (int c1 in channels) ChStatus(c1, "Gagal perintah ke NVR: " + ex.Message);
+                    lock (channels) foreach (int c1 in channels) ChStatus(c1, "Command to the NVR failed: " + ex.Message);
                     return;
                 }
                 curUtc = null;
@@ -260,7 +260,7 @@ namespace IproNvrTool
                 {
                     if (mode == newMode) mode = prev;
                     Log.Write("Playback " + Nvr.Name + " " + cmd + ": " + ex.Message);
-                    lock (channels) foreach (int c in channels) ChStatus(c, "Gagal perintah " + cmd + " ke NVR: " + ex.Message);
+                    lock (channels) foreach (int c in channels) ChStatus(c, "Command " + cmd + " to the NVR failed: " + ex.Message);
                     return;
                 }
                 Flush();   // buffer arah/kecepatan lama dibuang agar perintah langsung terlihat
@@ -396,12 +396,12 @@ namespace IproNvrTool
                 {
                     string m = last != null ? last.Message : "";
                     Log.Write("Playback CAM " + ch + ": " + m);
-                    ChStatus(ch, "Gagal ambil data dari NVR: " + m + (m.IndexOf("(503)", StringComparison.Ordinal) >= 0 ? " (NVR sibuk; kurangi jumlah kamera playback atau tunggu sebentar)" : ""));
+                    ChStatus(ch, "Failed to fetch data from the NVR: " + m + (m.IndexOf("(503)", StringComparison.Ordinal) >= 0 ? " (NVR busy; reduce the number of playback cameras or wait a moment)" : ""));
                     return;
                 }
                 ParsedFrame f;
                 try { f = FrameParser.Parse(data); }
-                catch (Exception ex) { Log.Write("Playback CAM " + ch + " parse: " + ex.Message); ChStatus(ch, "Data playback tidak bisa dibaca: " + ex.Message); return; }
+                catch (Exception ex) { Log.Write("Playback CAM " + ch + " parse: " + ex.Message); ChStatus(ch, "Playback data could not be read: " + ex.Message); return; }
                 gopMode = f.Codec != "JPEG";
                 if (f.UtcTime.HasValue) curUtc = f.UtcTime;
                 else if (f.GopStartUtc.HasValue) curUtc = f.GopStartUtc;
@@ -414,8 +414,8 @@ namespace IproNvrTool
                 if (f.Video.Count == 0)
                 {
                     string why = data.Length < 64
-                        ? "Tidak ada rekaman pada waktu ini (respons NVR " + data.Length + " byte)"
-                        : "Data playback tidak dikenali (" + data.Length + " byte, awal: " + Hex(data, 32) + ")";
+                        ? "No recording at this time (NVR response " + data.Length + " bytes)"
+                        : "Unrecognized playback data (" + data.Length + " bytes, start: " + Hex(data, 32) + ")";
                     if (data.Length >= 64) why += DumpFailure(ch, data);
                     Status(why + " CAM " + ch);
                     ChStatus(ch, why);
@@ -450,7 +450,7 @@ namespace IproNvrTool
                 Buffer.BlockCopy(data, 0, cut, 0, n);
                 System.IO.File.WriteAllBytes(path, cut);
                 var sb = new System.Text.StringBuilder();
-                sb.Append("Playback CAM " + ch + " tidak dikenali, " + data.Length + " byte. Awal: " + Hex(data, 160));
+                sb.Append("Playback CAM " + ch + " not recognized, " + data.Length + " bytes. Start: " + Hex(data, 160));
                 var marks = new List<string>();
                 for (int i = 0; i + 3 < data.Length && marks.Count < 24; i++)
                 {
@@ -501,8 +501,8 @@ namespace IproNvrTool
             string exe = FfmpegPipe.FindExe();
             if (exe == null)
             {
-                Status("Playback H.264/H.265 butuh ffmpeg.exe (letakkan di folder aplikasi atau isi path di Setup > Device > Koneksi)");
-                ChStatus(ch, "Butuh ffmpeg.exe untuk playback H.264/H.265");
+                Status("H.264/H.265 playback needs ffmpeg.exe (put it in the application folder or set its path in Setup > Device > Connection)");
+                ChStatus(ch, "ffmpeg.exe is required for H.264/H.265 playback");
                 return;
             }
             bool h265 = f.Codec == "H265";
@@ -528,8 +528,8 @@ namespace IproNvrTool
                     List<byte[]> jpgs = FfmpegPipe.DecodeOnce(exe, h265, width, data, out err, true);
                     if (jpgs.Count == 0)
                     {
-                        Status("Decode CAM " + ch + " gagal: " + err);
-                        ChStatus(ch, "Decode gagal: " + err);
+                        Status("Decode CAM " + ch + " failed: " + err);
+                        ChStatus(ch, "Decode failed: " + err);
                         Log.Write("Decode playback CAM " + ch + ": " + err);
                         return;
                     }

@@ -79,9 +79,9 @@ namespace IproNvrTool
             }
             // diagnosis: apakah encoder sendiri bisa (tanpa filter GPU)? membedakan masalah driver/encoder dengan masalah filter
             string d = Run(exe, "-hide_banner -loglevel error -f lavfi -i color=c=black:s=320x240:r=15:d=1 -vf format=nv12 -c:v h264_qsv -f null -", 15000, out code);
-            all.AppendLine("-- encoder h264_qsv saja (tanpa filter GPU): " + (code == 0 ? "BERHASIL" : "GAGAL\n" + d.Trim()));
+            all.AppendLine("-- h264_qsv encoder only (no GPU filter): " + (code == 0 ? "SUCCESS" : "FAILED\n" + d.Trim()));
             string d2 = Run(exe, "-hide_banner -loglevel error -init_hw_device qsv=hw -filter_hw_device hw -f lavfi -i color=c=black:s=320x240:r=15:d=1 -vf format=nv12,hwupload=extra_hw_frames=16,scale_qsv=w=160:h=120,hwdownload,format=nv12 -f null -", 15000, out code);
-            all.AppendLine("-- hwupload + scale_qsv saja (tanpa encoder): " + (code == 0 ? "BERHASIL" : "GAGAL\n" + d2.Trim()));
+            all.AppendLine("-- hwupload + scale_qsv only (no encoder): " + (code == 0 ? "SUCCESS" : "FAILED\n" + d2.Trim()));
             log = all.ToString();
             return false;
         }
@@ -104,11 +104,11 @@ namespace IproNvrTool
                 catch (Exception ex) { log = ex.Message; }
                 string t = (log ?? "").Trim();
                 if (t.Length > 2500) t = t.Substring(t.Length - 2500);
-                sb.AppendLine("[" + (w == "nvidia" ? "NVIDIA (NVDEC/NVENC)" : "Intel (Quick Sync)") + "] tidak bisa dipakai:\n" + t + "\n");
-                Log.Write("Mosaic GPU: backend " + w + " gagal: " + t.Replace("\n", " | "));
+                sb.AppendLine("[" + (w == "nvidia" ? "NVIDIA (NVDEC/NVENC)" : "Intel (Quick Sync)") + "] cannot be used:\n" + t + "\n");
+                Log.Write("GPU mosaic: backend " + w + " failed: " + t.Replace("\n", " | "));
             }
-            backendError = "Tidak ada GPU yang bisa dipakai untuk mosaic.\n\n" + sb
-                + "Pastikan: ffmpeg build \"full\" (mis. gyan.dev), driver GPU terbaru, dan GPU yang dipilih di Setup > Dekode & stream > \"GPU mosaic\".";
+            backendError = "No usable GPU for the mosaic.\n\n" + sb
+                + "Make sure of: a \"full\" ffmpeg build (e.g. gyan.dev), the latest GPU driver, and the GPU selected in Setup > Decode & stream > \"Mosaic GPU\".";
             return null;
         }
         static string backendPref;
@@ -177,7 +177,7 @@ namespace IproNvrTool
             public GroupRec Group; public ScreenLayout Lay; public Form Form; public LiveTile Tile;
             public List<Cell> Cells; public int W, H, Port; public string Exe; public string Backend;
             public volatile bool Stop;
-            public volatile string Status = "memulai...";
+            public volatile string Status = "starting...";
             public volatile string Viewer = "";
             public Process Proc;
             public readonly List<string> Err = new List<string>();
@@ -262,13 +262,13 @@ namespace IproNvrTool
                     if (cc.Url == null) { cc.Alive = false; continue; }
                     tasks.Add(System.Threading.Tasks.Task.Run(delegate { cc.Alive = Reachable(cc.Url); }));
                 }
-                s.Status = "memeriksa " + tasks.Count + " kamera...";
+                s.Status = "checking " + tasks.Count + " cameras...";
                 try { System.Threading.Tasks.Task.WaitAll(tasks.ToArray(), 8000); } catch { }
                 int alive = 0; foreach (Cell c in s.Cells) if (c.Alive) alive++;
-                s.Status = alive + " dari " + tasks.Count + " kamera terjangkau; membuka ffmpeg (" + (s.Backend == "nvidia" ? "NVIDIA" : "Intel") + ")...";
+                s.Status = alive + " of " + tasks.Count + " cameras reachable; starting ffmpeg (" + (s.Backend == "nvidia" ? "NVIDIA" : "Intel") + ")...";
                 FileLog(s.Status);
                 string args = BuildArgs(s, s.Cells);
-                if (args == null) { Log.Write("Mosaic: tidak ada kamera yang terjangkau, coba lagi 15 dtk."); Sleep(s, 15000); continue; }
+                if (args == null) { Log.Write("Mosaic: no camera reachable, retrying in 15 s."); Sleep(s, 15000); continue; }
                 var sw = Stopwatch.StartNew();
                 try
                 {
@@ -300,22 +300,22 @@ namespace IproNvrTool
                     while (!s.Stop && !p.HasExited)
                     {
                         Thread.Sleep(500);
-                        if (sw.Elapsed.TotalSeconds > 3 && s.Status.StartsWith("memeriksa") == false && s.Status.IndexOf("membuka ffmpeg") >= 0) s.Status = "ffmpeg berjalan, menunggu frame pertama (" + (int)sw.Elapsed.TotalSeconds + " dtk)...";
+                        if (sw.Elapsed.TotalSeconds > 3 && s.Status.StartsWith("checking") == false && s.Status.IndexOf("starting ffmpeg") >= 0) s.Status = "ffmpeg running, waiting for the first frame (" + (int)sw.Elapsed.TotalSeconds + " s)...";
                         if (unchecked(Environment.TickCount - nextProbe) >= 0)
                         {
                             nextProbe = Environment.TickCount + 60000;
                             bool changed = false;
                             foreach (Cell c in s.Cells)
                                 if (c.Url != null && !c.Alive && Reachable(c.Url)) changed = true;
-                            if (changed) { Log.Write("Mosaic: ada kamera yang pulih, menyusun ulang."); break; }
+                            if (changed) { Log.Write("Mosaic: a camera recovered, rebuilding."); break; }
                         }
                     }
                 }
-                catch (Exception ex) { Log.Write("Mosaic: " + ex.Message); FileLog("EXC: " + ex.Message); s.Status = "gagal: " + ex.Message; }
+                catch (Exception ex) { Log.Write("Mosaic: " + ex.Message); FileLog("EXC: " + ex.Message); s.Status = "failed: " + ex.Message; }
                 finally { try { if (s.Proc != null && !s.Proc.HasExited) s.Proc.Kill(); } catch { } }
                 if (s.Stop) return;
-                FileLog("ffmpeg berhenti setelah " + (int)sw.Elapsed.TotalSeconds + " dtk");
-                s.Status = "ffmpeg berhenti setelah " + (int)sw.Elapsed.TotalSeconds + " dtk, mengulang... (lihat mosaic_ffmpeg.log)";
+                FileLog("ffmpeg stopped after " + (int)sw.Elapsed.TotalSeconds + " s");
+                s.Status = "ffmpeg stopped after " + (int)sw.Elapsed.TotalSeconds + " s, retrying... (see mosaic_ffmpeg.log)";
                 fails = sw.Elapsed.TotalSeconds < 20 ? fails + 1 : 0;
                 if (fails >= 3)
                 {
@@ -325,7 +325,7 @@ namespace IproNvrTool
                     {
                         f.BeginInvoke((Action)delegate
                         {
-                            MessageBox.Show(f, "Mosaic GPU gagal berulang. Keluaran ffmpeg:\n\n" + (last.Length > 1500 ? last.Substring(last.Length - 1500) : last), "Mosaic GPU");
+                            MessageBox.Show(f, "GPU mosaic failed repeatedly. ffmpeg output:\n\n" + (last.Length > 1500 ? last.Substring(last.Length - 1500) : last), "Mosaic GPU");
                             f.Close();
                         });
                     }
@@ -346,7 +346,7 @@ namespace IproNvrTool
         public static string Open(GroupRec g, Screen screen)
         {
             string exe = FfmpegPipe.FindExe();
-            if (exe == null) return "ffmpeg.exe tidak ditemukan.";
+            if (exe == null) return "ffmpeg.exe not found.";
             string be = null;
             string bk = null;
             // deteksi memakai proses uji (beberapa detik); jalankan di thread latar agar UI tidak macet
@@ -355,14 +355,14 @@ namespace IproNvrTool
             be = bk;
             if (be == null)
             {
-                string msg = backendError ?? "Mosaic GPU tidak tersedia.";
+                string msg = backendError ?? "GPU mosaic is not available.";
                 try
                 {
                     string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IproNvrTool");
                     Directory.CreateDirectory(dir);
                     string f0 = Path.Combine(dir, "mosaic_diag.txt");
                     File.WriteAllText(f0, msg);
-                    if (msg.Length > 1600) msg = msg.Substring(0, 1600) + "\n...\n(Lengkapnya ada di " + f0 + ")";
+                    if (msg.Length > 1600) msg = msg.Substring(0, 1600) + "\n...\n(Full text in " + f0 + ")";
                 }
                 catch { }
                 return msg;
@@ -377,7 +377,7 @@ namespace IproNvrTool
             s.Cells = Build(g, lay, W, H);
             int usable = 0;
             foreach (Cell c in s.Cells) if (c.Url != null) usable++;
-            if (usable == 0) return "Tidak ada kamera di group ini yang punya URL RTSP.";
+            if (usable == 0) return "No camera in this group has an RTSP URL.";
 
             var f = new Form();
             f.Text = "Mosaic GPU (" + (be == "nvidia" ? "NVIDIA" : "Intel") + ") - " + g.Name;
@@ -429,7 +429,7 @@ namespace IproNvrTool
                 if (c.Cam == null) continue;
                 var l = new Label();
                 l.AutoSize = true;
-                l.Text = Dir.Title(c.Cam.NvrId, c.Cam.Channel) + (c.Url == null ? " - RTSP tidak tersedia" : "");
+                l.Text = Dir.Title(c.Cam.NvrId, c.Cam.Channel) + (c.Url == null ? " - RTSP not available" : "");
                 l.ForeColor = Color.Gainsboro;
                 l.BackColor = Color.FromArgb(30, 30, 30);
                 l.Font = new Font("Segoe UI", 8.5f);

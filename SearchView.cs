@@ -103,13 +103,13 @@ namespace IproNvrTool
             bar.BackColor = Asm.Panel2;
             bar.Tag = "nostyle";
 
-            bar.Controls.Add(L("Kamera"));
+            bar.Controls.Add(L("Camera"));
             cmbCam = new ComboBox();
             cmbCam.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbCam.Width = Asm.S(260);
             cmbCam.Margin = new Padding(2, 6, 2, 0);
             bar.Controls.Add(cmbCam);
-            bar.Controls.Add(L("Mulai"));
+            bar.Controls.Add(L("Start"));
             dtp = new DateTimePicker();
             dtp.Format = DateTimePickerFormat.Custom;
             dtp.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
@@ -120,12 +120,12 @@ namespace IproNvrTool
             bar.Controls.Add(L("Interval"));
             cmbInterval = new ComboBox();
             cmbInterval.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbInterval.Items.AddRange(new object[] { "10 detik", "30 detik", "1 menit", "5 menit", "10 menit", "30 menit", "1 jam" });
+            cmbInterval.Items.AddRange(new object[] { "10 seconds", "30 seconds", "1 minute", "5 minutes", "10 minutes", "30 minutes", "1 hour" });
             cmbInterval.SelectedIndex = 3;
             cmbInterval.Width = Asm.S(90);
             cmbInterval.Margin = new Padding(2, 6, 2, 0);
             bar.Controls.Add(cmbInterval);
-            bar.Controls.Add(L("Jumlah"));
+            bar.Controls.Add(L("Count"));
             cmbCount = new ComboBox();
             cmbCount.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbCount.Items.AddRange(new object[] { "6", "8", "12", "16", "20" });
@@ -133,9 +133,9 @@ namespace IproNvrTool
             cmbCount.Width = Asm.S(60);
             cmbCount.Margin = new Padding(2, 6, 2, 0);
             bar.Controls.Add(cmbCount);
-            btnGo = new AsmButton(); btnGo.Icon = AsmIcon.Search; btnGo.Label = "Cari"; btnGo.Width = Asm.S(80); btnGo.Margin = new Padding(10, 3, 2, 0);
+            btnGo = new AsmButton(); btnGo.Icon = AsmIcon.Search; btnGo.Label = "Search"; btnGo.Width = Asm.S(80); btnGo.Margin = new Padding(10, 3, 2, 0);
             btnGo.Click += delegate { StartSearch(); };
-            btnCancel = new AsmButton(); btnCancel.Icon = AsmIcon.Close; btnCancel.Label = "Batal"; btnCancel.Width = Asm.S(80); btnCancel.Margin = new Padding(2, 3, 2, 0); btnCancel.Enabled = false;
+            btnCancel = new AsmButton(); btnCancel.Icon = AsmIcon.Close; btnCancel.Label = "Cancel"; btnCancel.Width = Asm.S(80); btnCancel.Margin = new Padding(2, 3, 2, 0); btnCancel.Enabled = false;
             btnCancel.Click += delegate { cancel = true; };
             bar.Controls.Add(btnGo);
             bar.Controls.Add(btnCancel);
@@ -144,7 +144,7 @@ namespace IproNvrTool
             lblStatus.ForeColor = Asm.Muted;
             lblStatus.Margin = new Padding(8, 9, 2, 0);
             lblStatus.Tag = "nostyle";
-            lblStatus.Text = "Klik ganda gambar = putar rekaman dari waktu itu.";
+            lblStatus.Text = "Double-click a picture = play the recording from that time.";
             bar.Controls.Add(lblStatus);
 
             thumbs = new FlowLayoutPanel();
@@ -175,8 +175,8 @@ namespace IproNvrTool
 
         void StartSearch()
         {
-            if (!AsmApp.Can(Perm.Playback)) { MessageBox.Show("Tidak ada hak playback."); return; }
-            if (cmbCam.SelectedIndex < 0 || cmbCam.SelectedIndex >= camList.Count) { MessageBox.Show("Pilih kamera."); return; }
+            if (!AsmApp.Can(Perm.Playback)) { MessageBox.Show("You do not have playback permission."); return; }
+            if (cmbCam.SelectedIndex < 0 || cmbCam.SelectedIndex >= camList.Count) { MessageBox.Show("Select a camera."); return; }
             CamRef r = camList[cmbCam.SelectedIndex];
             NvrRecord nvr = Dir.Nvr(r.NvrId);
             if (nvr == null) return;
@@ -188,7 +188,7 @@ namespace IproNvrTool
             cancel = false;
             btnGo.Enabled = false;
             btnCancel.Enabled = true;
-            lblStatus.Text = "Mencari...";
+            lblStatus.Text = "Searching...";
             Task.Run(delegate
             {
                 try
@@ -200,7 +200,7 @@ namespace IproNvrTool
                         try { jpg = NvrDrivers.For(nvr).Snapshot(nvr, r.Channel, t.ToUniversalTime(), 480); }
                         catch (Exception ex) { Log.Write("Thumbnail: " + ex.Message); }
                         int idx = i;
-                        Ui.Post(this, delegate { AddThumb(r, nvr, t, jpg); lblStatus.Text = "Selesai " + (idx + 1) + " / " + count; });
+                        Ui.Post(this, delegate { AddThumb(r, nvr, t, jpg); lblStatus.Text = "Done " + (idx + 1) + " / " + count; });
                         for (int w = 0; w < 10 && !cancel; w++) Thread.Sleep(AppSettings.Current.PlaybackIntervalMs > 3000 ? 300 : 100);
                     }
                 }
@@ -210,7 +210,7 @@ namespace IproNvrTool
                 {
                     btnGo.Enabled = true;
                     btnCancel.Enabled = false;
-                    lblStatus.Text = cancel ? "Dibatalkan." : "Selesai. Klik ganda gambar = putar.";
+                    lblStatus.Text = cancel ? "Cancelled." : "Done. Double-click a picture = play.";
                 });
                 }
             });
@@ -236,7 +236,7 @@ namespace IproNvrTool
             lbl.Dock = DockStyle.Bottom;
             lbl.Height = Asm.S(20);
             lbl.ForeColor = jpg != null ? Asm.Text : Asm.Danger;
-            lbl.Text = Asm.FormatTime(t) + (jpg == null ? "  (tidak ada rekaman)" : "");
+            lbl.Text = Asm.FormatTime(t) + (jpg == null ? "  (no recording)" : "");
             lbl.TextAlign = ContentAlignment.MiddleCenter;
             lbl.Tag = "nostyle";
             host.Controls.Add(pic);
@@ -266,7 +266,7 @@ namespace IproNvrTool
             cmbNvr.Width = Asm.S(260);
             cmbNvr.Margin = new Padding(2, 6, 2, 0);
             bar.Controls.Add(cmbNvr);
-            var go = new AsmButton(); go.Icon = AsmIcon.Search; go.Label = "Ambil info"; go.Width = Asm.S(110); go.Margin = new Padding(10, 3, 2, 0);
+            var go = new AsmButton(); go.Icon = AsmIcon.Search; go.Label = "Get info"; go.Width = Asm.S(110); go.Margin = new Padding(10, 3, 2, 0);
             go.Click += delegate { LoadRec(); };
             bar.Controls.Add(go);
             lblRec = new Label();
@@ -283,10 +283,10 @@ namespace IproNvrTool
             lvRec.Tag = "nostyle";
             lvRec.Columns.Add("Disk", Asm.S(80));
             lvRec.Columns.Add("Status", Asm.S(90));
-            lvRec.Columns.Add("Kapasitas (GB)", Asm.S(110));
-            lvRec.Columns.Add("Sisa (GB)", Asm.S(90));
-            lvRec.Columns.Add("Rekaman terlama", Asm.S(180));
-            lvRec.Columns.Add("Rekaman terbaru", Asm.S(180));
+            lvRec.Columns.Add("Capacity (GB)", Asm.S(110));
+            lvRec.Columns.Add("Free (GB)", Asm.S(90));
+            lvRec.Columns.Add("Oldest recording", Asm.S(180));
+            lvRec.Columns.Add("Newest recording", Asm.S(180));
             p.Controls.Add(lvRec);
             p.Controls.Add(bar);
             FillNvrs();
@@ -311,7 +311,7 @@ namespace IproNvrTool
             int i = cmbNvr.SelectedIndex;
             if (i < 0 || i >= l.Count) return;
             NvrRecord nvr = l[i];
-            lblRec.Text = "Mengambil...";
+            lblRec.Text = "Fetching...";
             lvRec.Items.Clear();
             Task.Run(delegate
             {
@@ -327,19 +327,19 @@ namespace IproNvrTool
                         foreach (DiskRecord d in disks)
                         {
                             var it = new ListViewItem(d.Disk);
-                            it.SubItems.Add(d.Recording ? "Merekam (R)" : "Siaga");
+                            it.SubItems.Add(d.Recording ? "Recording (R)" : "Standby");
                             it.SubItems.Add(d.CapacityGb.HasValue ? d.CapacityGb.Value.ToString() : "");
                             it.SubItems.Add(d.RemainGb.HasValue ? d.RemainGb.Value.ToString() : "");
                             it.SubItems.Add(d.Oldest ?? "");
                             it.SubItems.Add(d.Newest ?? "");
                             lvRec.Items.Add(it);
                         }
-                        lblRec.Text = disks.Count == 0 ? "Tidak ada HDD terbaca." : disks.Count + " HDD.";
+                        lblRec.Text = disks.Count == 0 ? "No HDD could be read." : disks.Count + " HDD.";
                     });
                 }
                 catch (Exception ex)
                 {
-                    Ui.Post(this, delegate { lblRec.Text = "Gagal: " + ex.Message; });
+                    Ui.Post(this, delegate { lblRec.Text = "Failed: " + ex.Message; });
                 }
             });
         }

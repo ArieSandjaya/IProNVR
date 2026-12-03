@@ -78,7 +78,7 @@ namespace IproNvrTool
             lock (gate) cs = new List<int>(chans);
             if (exe == null)
             {
-                foreach (int c in cs) ChStatus(c, "ffmpeg.exe tidak ditemukan (dibutuhkan untuk playback " + drv.BrandName + ").");
+                foreach (int c in cs) ChStatus(c, "ffmpeg.exe not found (required for " + drv.BrandName + " playback).");
                 return;
             }
             var dahua = drv as DahuaDriver;
@@ -91,7 +91,7 @@ namespace IproNvrTool
                 if (end > DateTime.UtcNow) end = DateTime.UtcNow;
                 if ((end - utc).TotalSeconds < 1)
                 {
-                    foreach (int c in cs) ChStatus(c, "Waktu yang diminta belum terekam.");
+                    foreach (int c in cs) ChStatus(c, "The requested time has not been recorded yet.");
                     return;
                 }
             }
@@ -102,7 +102,7 @@ namespace IproNvrTool
             foreach (int ch0 in cs)
             {
                 int ch = ch0;
-                ChStatus(ch, "Menunggu data playback " + Asm.FormatTime(utc.ToLocalTime()) + "...");
+                ChStatus(ch, "Waiting for playback data " + Asm.FormatTime(utc.ToLocalTime()) + "...");
                 try
                 {
                     Action<byte[]> onJpeg = delegate(byte[] jpg)
@@ -137,7 +137,7 @@ namespace IproNvrTool
                 catch (Exception ex)
                 {
                     Log.Write("Playback " + Nvr.Name + " CAM " + ch + ": " + ex.Message);
-                    ChStatus(ch, "Gagal membuka playback: " + ex.Message);
+                    ChStatus(ch, "Failed to open playback: " + ex.Message);
                 }
             }
             if (watch != null) watch.Dispose();
@@ -157,9 +157,9 @@ namespace IproNvrTool
                 if (why.Length > 160) why = why.Substring(why.Length - 160);   // bagian akhir memuat alasannya
                 if (why.Length > 0) why = "\n" + why;
                 if (kv.Value.HasExited)
-                    ChStatus(kv.Key, got ? "Rekaman berakhir / koneksi terputus." : "Tidak ada rekaman pada waktu ini (atau playback ditolak " + drv.BrandName + ")." + why);
+                    ChStatus(kv.Key, got ? "Recording ended / connection lost." : "No recording at this time (or playback was rejected by " + drv.BrandName + ")." + why);
                 else if (!got && clock.Elapsed.TotalSeconds > 15)
-                    ChStatus(kv.Key, "Belum ada gambar dari " + drv.BrandName + " setelah 15 detik." + why);
+                    ChStatus(kv.Key, "No picture from " + drv.BrandName + " after 15 seconds." + why);
             }
         }
 
@@ -173,7 +173,7 @@ namespace IproNvrTool
             lock (gate) cs = new List<int>(chans);
             if (exe == null)
             {
-                foreach (int c in cs) ChStatus(c, "ffmpeg.exe tidak ditemukan (dibutuhkan untuk playback " + drv.BrandName + ").");
+                foreach (int c in cs) ChStatus(c, "ffmpeg.exe not found (required for " + drv.BrandName + " playback).");
                 return;
             }
             if (utc > DateTime.UtcNow) utc = DateTime.UtcNow;
@@ -181,9 +181,9 @@ namespace IproNvrTool
             try { if (DecodeWidthProvider != null) w = DecodeWidthProvider(); } catch { }
             var r = new DahuaReverse(dahua, Nvr, exe, w, cs, utc, RaiseFrame, ChStatus, ReverseStopped);
             lock (gate) { rev = r; startUtc = utc; clock.Reset(); pausedAt = null; mode = "BPLAY"; }
-            Log.Write("Playback " + Nvr.Name + " putar mundur dari " + Asm.FormatTime(utc.ToLocalTime()));
+            Log.Write("Playback " + Nvr.Name + " reverse playback from " + Asm.FormatTime(utc.ToLocalTime()));
             Status("REV " + Asm.FormatTime(utc.ToLocalTime()));
-            foreach (int c in cs) ChStatus(c, "Menyiapkan putar mundur " + Asm.FormatTime(utc.ToLocalTime()) + "...");
+            foreach (int c in cs) ChStatus(c, "Preparing reverse playback " + Asm.FormatTime(utc.ToLocalTime()) + "...");
             r.Start();
         }
 
@@ -239,8 +239,8 @@ namespace IproNvrTool
             var dahua = drv as DahuaDriver;
             if (dahua == null || AppSettings.Current.DahuaPlaybackRtsp)
             {
-                string why = dahua == null ? "Putar mundur belum didukung untuk " + drv.BrandName + "."
-                    : "Putar mundur Dahua hanya lewat HTTP: matikan \"Playback Dahua lewat RTSP\" di Setup.";
+                string why = dahua == null ? "Reverse playback is not supported for " + drv.BrandName + "."
+                    : "Dahua reverse playback works over HTTP only: turn off \"Dahua playback over RTSP\" in Setup.";
                 List<int> cs;
                 lock (gate) cs = new List<int>(chans);
                 foreach (int c in cs) ChStatus(c, why);
@@ -323,7 +323,7 @@ namespace IproNvrTool
                     var buf = new byte[64 * 1024];
                     int len = 0, n;
                     while (len < 16 && (n = st.Read(buf, len, buf.Length - len)) > 0) len += n;
-                    if (len == 0) { httpError = "Perangkat tidak mengirim data."; return; }
+                    if (len == 0) { httpError = "The device did not send any data."; return; }
                     string head = Encoding.ASCII.GetString(buf, 0, Math.Min(len, 120));
                     bool dav = head.StartsWith("DHAV", StringComparison.Ordinal) || head.StartsWith("DAHUA", StringComparison.Ordinal);
                     if (head.StartsWith("Error", StringComparison.OrdinalIgnoreCase) || head.StartsWith("<", StringComparison.Ordinal))

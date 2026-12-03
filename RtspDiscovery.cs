@@ -117,7 +117,7 @@ namespace IproNvrTool
         {
             error = null;
             string[] devUrls = { "http://" + ip + "/onvif/device_service", "http://" + ip + ":8080/onvif/device_service" };
-            string lastErr = "ONVIF tidak menjawab";
+            string lastErr = "ONVIF did not respond";
             foreach (string dev in devUrls)
             {
                 try
@@ -136,7 +136,7 @@ namespace IproNvrTool
                             mediaUrl = b.Scheme + "://" + b.Authority + u.PathAndQuery;
                         }
                     }
-                    catch (Exception ex) { lastErr = ex.Message; if (ex.Message.StartsWith("HTTP 401")) { error = "login ONVIF ditolak (cek user/password kamera)"; return null; } }
+                    catch (Exception ex) { lastErr = ex.Message; if (ex.Message.StartsWith("HTTP 401")) { error = "ONVIF login rejected (check the camera user/password)"; return null; } }
                     var tries = new List<string>();
                     if (mediaUrl != null) tries.Add(mediaUrl);
                     var bu = new Uri(dev);
@@ -160,7 +160,7 @@ namespace IproNvrTool
                                 p.Width = w; p.Height = h;
                                 if (p.Token.Length > 0) list.Add(p);
                             }
-                            if (list.Count == 0) { lastErr = "tidak ada profil stream"; continue; }
+                            if (list.Count == 0) { lastErr = "no stream profile"; continue; }
                             foreach (OnvifProfile p in list)
                             {
                                 try
@@ -344,7 +344,7 @@ namespace IproNvrTool
 
         public string Summary()
         {
-            if (SubTemplate == null) return "RTSP tidak ditemukan: " + Note;
+            if (SubTemplate == null) return "RTSP not found: " + Note;
             var sb = new StringBuilder();
             if (Main != null) sb.Append("Main " + Main + " | ");
             bool same = Main != null && Sub.Width * Sub.Height >= Main.Width * Main.Height;
@@ -369,18 +369,18 @@ namespace IproNvrTool
         {
             string h = "rtsp://{user}:{pass}@{ip}:554";
             var l = new List<Cand>();
-            l.Add(new Cand("pola Dahua/OEM", h + "/cam/realmonitor?channel=1&subtype=1", h + "/cam/realmonitor?channel=1&subtype=0").Ex(h + "/cam/realmonitor?channel=1&subtype=2").Ex(h + "/cam/realmonitor?channel=1&subtype=3"));
-            l.Add(new Cand("pola Hikvision", h + "/Streaming/Channels/102", h + "/Streaming/Channels/101").Ex(h + "/Streaming/Channels/103").Ex(h + "/Streaming/Channels/104"));
-            l.Add(new Cand("pola Axis", h + "/axis-media/media.amp?videocodec=h264&resolution=640x360", h + "/axis-media/media.amp?videocodec=h264")
+            l.Add(new Cand("pattern Dahua/OEM", h + "/cam/realmonitor?channel=1&subtype=1", h + "/cam/realmonitor?channel=1&subtype=0").Ex(h + "/cam/realmonitor?channel=1&subtype=2").Ex(h + "/cam/realmonitor?channel=1&subtype=3"));
+            l.Add(new Cand("pattern Hikvision", h + "/Streaming/Channels/102", h + "/Streaming/Channels/101").Ex(h + "/Streaming/Channels/103").Ex(h + "/Streaming/Channels/104"));
+            l.Add(new Cand("pattern Axis", h + "/axis-media/media.amp?videocodec=h264&resolution=640x360", h + "/axis-media/media.amp?videocodec=h264")
                 .Ex(h + "/axis-media/media.amp?videocodec=h264&resolution=1280x720").Ex(h + "/axis-media/media.amp?videocodec=h265&resolution=640x360").Ex(h + "/axis-media/media.amp?videocodec=h265"));
-            l.Add(new Cand("pola Axis lama (MPEG-4)", h + "/mpeg4/media.amp?resolution=640x480", h + "/mpeg4/media.amp"));
-            l.Add(new Cand("pola Panasonic/i-PRO", h + "/MediaInput/h264/stream_2", h + "/MediaInput/h264/stream_1")
+            l.Add(new Cand("pattern Axis lama (MPEG-4)", h + "/mpeg4/media.amp?resolution=640x480", h + "/mpeg4/media.amp"));
+            l.Add(new Cand("pattern Panasonic/i-PRO", h + "/MediaInput/h264/stream_2", h + "/MediaInput/h264/stream_1")
                 .Ex(h + "/MediaInput/h264/stream_3").Ex(h + "/MediaInput/h264/stream_4").Ex(h + "/MediaInput/h265/stream_1").Ex(h + "/MediaInput/h265/stream_2").Ex(h + "/MediaInput/h265/stream_3").Ex(h + "/MediaInput/h265/stream_4"));
-            l.Add(new Cand("pola Panasonic/i-PRO (tunggal)", h + "/MediaInput/h264", null).Ex(h + "/MediaInput/h265"));
-            l.Add(new Cand("pola Uniview", h + "/media/video2", h + "/media/video1"));
-            l.Add(new Cand("pola generik stream1/2", h + "/stream2", h + "/stream1"));
-            l.Add(new Cand("pola generik live", h + "/live/ch1", h + "/live/ch0"));
-            l.Add(new Cand("pola generik /1", h + "/1", null));
+            l.Add(new Cand("pattern Panasonic/i-PRO (tunggal)", h + "/MediaInput/h264", null).Ex(h + "/MediaInput/h265"));
+            l.Add(new Cand("pattern Uniview", h + "/media/video2", h + "/media/video1"));
+            l.Add(new Cand("pattern generik stream1/2", h + "/stream2", h + "/stream1"));
+            l.Add(new Cand("pattern generik live", h + "/live/ch1", h + "/live/ch0"));
+            l.Add(new Cand("pattern generik /1", h + "/1", null));
             return l;
         }
 
@@ -404,7 +404,7 @@ namespace IproNvrTool
         public static DiscoveryResult Discover(string exe, string ip, string user, string pass, string nvrTemplate, CancellationToken ct)
         {
             var res = new DiscoveryResult();
-            if (string.IsNullOrWhiteSpace(ip)) { res.Note = "IP kamera kosong"; return res; }
+            if (string.IsNullOrWhiteSpace(ip)) { res.Note = "camera IP is empty"; return res; }
             ip = ip.Trim();
             var cands = new List<Cand>();
             string note = "";
@@ -461,7 +461,7 @@ namespace IproNvrTool
             // 3. pola merk (hanya bila port RTSP standar terbuka)
             bool rtspOpen = PortOpen(ip, 554, 3000);
             if (rtspOpen) cands.AddRange(Patterns());
-            else note += (note.Length > 0 ? "; " : "") + "port 554 tertutup/tidak terjangkau";
+            else note += (note.Length > 0 ? "; " : "") + "port 554 closed/unreachable";
 
             // Kumpulkan SEMUA stream yang terbaca (H.264 dan H.265, semua resolusi/profil), tanpa duplikat.
             // Sumber pasti (ONVIF, VAPIX, templat NVR): semuanya diuji dan digabung. Pola merk: berhenti di pola pertama yang berhasil
@@ -471,7 +471,7 @@ namespace IproNvrTool
             var methods = new List<string>();
             foreach (Cand c in cands)
             {
-                if (ct.IsCancellationRequested) { res.Note = "dibatalkan"; return res; }
+                if (ct.IsCancellationRequested) { res.Note = "cancelled"; return res; }
                 bool sure = !c.Method.StartsWith("pola", StringComparison.Ordinal);
                 var urls = new List<string>();
                 urls.Add(c.Sub);
@@ -506,7 +506,7 @@ namespace IproNvrTool
                 Rank(got, res);
                 return res;
             }
-            res.Note = note.Length > 0 ? note : "tidak ada kandidat";
+            res.Note = note.Length > 0 ? note : "no candidates";
             return res;
         }
 
@@ -540,7 +540,7 @@ namespace IproNvrTool
 
         static string Short(string s)
         {
-            if (string.IsNullOrEmpty(s)) return "gagal";
+            if (string.IsNullOrEmpty(s)) return "failed";
             s = s.Replace("\r", " ").Replace("\n", " ");
             return s.Length > 60 ? s.Substring(0, 60) : s;
         }

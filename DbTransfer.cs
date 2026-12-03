@@ -185,14 +185,14 @@ namespace IproNvrTool
                 {
                     using (var cmd = new SQLiteCommand("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('nvr','camera')", c))
                     {
-                        if (Convert.ToInt32(cmd.ExecuteScalar()) < 2) return "Bukan berkas database AMAN 300 (tabel nvr/camera tidak ada).";
+                        if (Convert.ToInt32(cmd.ExecuteScalar()) < 2) return "Not an AMAN 300 database file (nvr/camera tables are missing).";
                     }
                     foreach (SecretRow s in ReadSecrets(c))
                         if (s.Pw.StartsWith(Prefix, StringComparison.Ordinal) || s.CamPw.StartsWith(Prefix, StringComparison.Ordinal)) needsPass = true;
                 }
                 return null;
             }
-            catch (Exception ex) { return "Berkas tidak bisa dibaca: " + ex.Message; }
+            catch (Exception ex) { return "The file could not be read: " + ex.Message; }
         }
 
         /// <summary>Ganti seluruh database dengan isi src. Database lama dicadangkan otomatis. Mengembalikan lokasi cadangan.</summary>
@@ -226,7 +226,7 @@ namespace IproNvrTool
                 else File.Move(tmp, live);
                 Db.ResetInit();
                 Db.Init(); // migrasi skema bila berkas berasal dari versi lama
-                Log.Write("Import database dari " + src + (backup.Length > 0 ? " (cadangan: " + backup + ")" : ""));
+                Log.Write("Database import from " + src + (backup.Length > 0 ? " (backup: " + backup + ")" : ""));
                 return backup;
             }
             finally
@@ -241,9 +241,9 @@ namespace IproNvrTool
         {
             if (string.IsNullOrEmpty(v)) return "";
             if (!v.StartsWith(Prefix, StringComparison.Ordinal)) return v; // sudah DPAPI (export dari PC/user yang sama)
-            if (pass == null) throw new InvalidOperationException("Passphrase diperlukan.");
+            if (pass == null) throw new InvalidOperationException("A passphrase is required.");
             string plain = Decrypt(v, pass);
-            if (plain == null) throw new InvalidOperationException("Passphrase salah atau berkas rusak.");
+            if (plain == null) throw new InvalidOperationException("Wrong passphrase or the file is corrupted.");
             return Secret.Protect(plain);
         }
     }
@@ -271,7 +271,7 @@ namespace IproNvrTool
             int y = 100;
             if (confirm)
             {
-                var l2 = new Label(); l2.Text = "Ulangi passphrase:"; l2.SetBounds(Asm.S(14), Asm.S(98), Asm.S(392), Asm.S(20)); l2.ForeColor = Asm.Muted;
+                var l2 = new Label(); l2.Text = "Repeat passphrase:"; l2.SetBounds(Asm.S(14), Asm.S(98), Asm.S(392), Asm.S(20)); l2.ForeColor = Asm.Muted;
                 t2.SetBounds(Asm.S(14), Asm.S(120), Asm.S(392), Asm.S(24)); t2.UseSystemPasswordChar = true;
                 Controls.Add(l2); Controls.Add(t2);
                 y = 156;
@@ -279,12 +279,12 @@ namespace IproNvrTool
             var ok = new Button(); ok.Text = "OK"; ok.SetBounds(Asm.S(14), Asm.S(y), Asm.S(100), Asm.S(30));
             ok.Click += delegate
             {
-                if (t1.Text.Length < 6) { MessageBox.Show("Passphrase minimal 6 karakter."); return; }
-                if (this.confirm && t1.Text != t2.Text) { MessageBox.Show("Passphrase tidak sama."); return; }
+                if (t1.Text.Length < 6) { MessageBox.Show("The passphrase must be at least 6 characters."); return; }
+                if (this.confirm && t1.Text != t2.Text) { MessageBox.Show("The passphrases do not match."); return; }
                 Value = t1.Text;
                 DialogResult = DialogResult.OK;
             };
-            var cancel = new Button(); cancel.Text = "Batal"; cancel.SetBounds(Asm.S(124), Asm.S(y), Asm.S(100), Asm.S(30));
+            var cancel = new Button(); cancel.Text = "Cancel"; cancel.SetBounds(Asm.S(124), Asm.S(y), Asm.S(100), Asm.S(30));
             cancel.DialogResult = DialogResult.Cancel;
             Controls.Add(ok); Controls.Add(cancel);
             AcceptButton = ok; CancelButton = cancel;

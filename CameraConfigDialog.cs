@@ -24,7 +24,7 @@ namespace IproNvrTool
         {
             this.nvr = nvr;
             this.cam = cam;
-            Text = "Konfigurasi kamera - " + nvr.Name + " / CAM " + cam.Channel;
+            Text = "Camera configuration - " + nvr.Name + " / CAM " + cam.Channel;
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
@@ -34,19 +34,19 @@ namespace IproNvrTool
             int y = Asm.S(12);
             Info("NVR", nvr.Name + "  (" + nvr.Host + ")", ref y);
             Info("Kanal", cam.Channel.ToString(), ref y);
-            Info("Status di NVR", Db.StatusText(cam.RegStatus) + (string.IsNullOrEmpty(cam.LastSeenAt) ? "" : "   (terakhir normal " + Db.ToLocal(cam.LastSeenAt) + ")"), ref y);
+            Info("Status on the NVR", Db.StatusText(cam.RegStatus) + (string.IsNullOrEmpty(cam.LastSeenAt) ? "" : "   (last normal " + Db.ToLocal(cam.LastSeenAt) + ")"), ref y);
             string res = (cam.Width.HasValue && cam.Height.HasValue) ? cam.Width + "x" + cam.Height : "-";
             string fps = cam.Fps.HasValue ? cam.Fps.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " fps" : "-";
             Info("Stream utama", (string.IsNullOrEmpty(cam.Codec) ? "-" : cam.Codec) + "  " + res + "  " + fps, ref y);
             FisheyeRec fr = null;
             try { fr = Fisheye.Get(nvr.Id, cam.Channel); } catch { }
-            Info("Fisheye", fr == null || !fr.Enabled ? "tidak aktif (atur lewat klik kanan area gambar > Fisheye)" : (fr.CamStream ? "aktif - stream dewarp dari kamera" : "aktif - dewarp di aplikasi"), ref y);
+            Info("Fisheye", fr == null || !fr.Enabled ? "inactive (set it via right-click on the picture > Fisheye)" : (fr.CamStream ? "active - dewarped stream from the camera" : "active - dewarped in the application"), ref y);
             y += Asm.S(6);
 
-            Field("Nama kamera", txtName, cam.Name, ref y);
-            Field("IP kamera", txtIp, cam.IpAddress, ref y);
-            Field("Lokasi", txtLoc, cam.Location, ref y);
-            Field("Catatan", txtNote, cam.Note, ref y);
+            Field("Camera name", txtName, cam.Name, ref y);
+            Field("Camera IP", txtIp, cam.IpAddress, ref y);
+            Field("Location", txtLoc, cam.Location, ref y);
+            Field("Note", txtNote, cam.Note, ref y);
             Field("RTSP substream", txtRtsp, cam.RtspUrl, ref y);
             lblEff.SetBounds(Asm.S(150), y - Asm.S(4), Asm.S(480), Asm.S(34));
             lblEff.ForeColor = Asm.Muted;
@@ -54,11 +54,11 @@ namespace IproNvrTool
             Controls.Add(lblEff);
             y += Asm.S(38);
 
-            btnTest = new Button(); btnTest.Text = "Tes RTSP (sub dan main)";
+            btnTest = new Button(); btnTest.Text = "Test RTSP (sub and main)";
             btnTest.SetBounds(Asm.S(150), y, Asm.S(170), Asm.S(28));
             btnTest.Click += delegate { TestRtsp(); };
             Controls.Add(btnTest);
-            var btnAuto = new Button(); btnAuto.Text = "Deteksi otomatis";
+            var btnAuto = new Button(); btnAuto.Text = "Auto-detect";
             btnAuto.SetBounds(Asm.S(150), y + Asm.S(34), Asm.S(170), Asm.S(28));
             btnAuto.Click += delegate { AutoDetect(btnAuto); };
             Controls.Add(btnAuto);
@@ -68,21 +68,21 @@ namespace IproNvrTool
             Controls.Add(lblTest);
             y += Asm.S(70);
 
-            var l = new Label(); l.Text = "Hasil deteksi stream"; l.ForeColor = Asm.Muted;
+            var l = new Label(); l.Text = "Stream detection result"; l.ForeColor = Asm.Muted;
             l.SetBounds(Asm.S(14), y + Asm.S(3), Asm.S(130), Asm.S(20));
             Controls.Add(l);
             txtInfo.SetBounds(Asm.S(150), y, Asm.S(480), Asm.S(56));
             txtInfo.Multiline = true; txtInfo.ReadOnly = true;
-            txtInfo.Text = string.IsNullOrEmpty(cam.ScanDetail) ? "(belum ada; pakai tombol Deteksi di daftar kamera)" : cam.ScanDetail;
+            txtInfo.Text = string.IsNullOrEmpty(cam.ScanDetail) ? "(none yet; use the Detect button in the camera list)" : cam.ScanDetail;
             Controls.Add(txtInfo);
             y += Asm.S(70);
 
             int by = ClientSize.Height - Asm.S(44);
-            var save = new Button(); save.Text = "Simpan"; save.SetBounds(Asm.S(14), by, Asm.S(100), Asm.S(32));
+            var save = new Button(); save.Text = "Save"; save.SetBounds(Asm.S(14), by, Asm.S(100), Asm.S(32));
             save.Click += delegate { Save(); };
-            var cancel = new Button(); cancel.Text = "Batal"; cancel.SetBounds(Asm.S(122), by, Asm.S(100), Asm.S(32));
+            var cancel = new Button(); cancel.Text = "Cancel"; cancel.SetBounds(Asm.S(122), by, Asm.S(100), Asm.S(32));
             cancel.DialogResult = DialogResult.Cancel;
-            var view = new Button(); view.Text = "Lihat video"; view.SetBounds(Asm.S(230), by, Asm.S(110), Asm.S(32));
+            var view = new Button(); view.Text = "View video"; view.SetBounds(Asm.S(230), by, Asm.S(110), Asm.S(32));
             view.Click += delegate
             {
                 var f = new CameraViewForm(nvr, cam.Channel, txtName.Text.Trim());
@@ -106,7 +106,7 @@ namespace IproNvrTool
                     if (tb != null && tb != txtInfo) tb.ReadOnly = true;
                 }
                 save.Enabled = false;
-                Text += "  (dikelola di server)";
+                Text += "  (managed on the server)";
             }
         }
 
@@ -142,9 +142,9 @@ namespace IproNvrTool
         void UpdateEffective()
         {
             string u = SubUrl();
-            string shown = u.Length == 0 ? "tidak ada (isi IP + template RTSP NVR, atau URL RTSP di atas): live memakai stream utama NVR"
-                : "dipakai untuk multi-area: " + MaskPass(u);
-            lblEff.Text = (txtRtsp.Text.Trim().Length > 0 ? "URL kamera ini. " : "Dari template NVR. ") + shown;
+            string shown = u.Length == 0 ? "none (enter the IP + NVR RTSP template, or the RTSP URL above): live uses the NVR main stream"
+                : "used for multi-area: " + MaskPass(u);
+            lblEff.Text = (txtRtsp.Text.Trim().Length > 0 ? "This camera URL. " : "From the NVR template. ") + shown;
         }
 
         static string MaskPass(string url)
@@ -155,11 +155,11 @@ namespace IproNvrTool
         void AutoDetect(Button b)
         {
             string exe = FfmpegPipe.FindExe();
-            if (exe == null) { lblTest.Text = "Butuh ffmpeg.exe."; return; }
+            if (exe == null) { lblTest.Text = "ffmpeg.exe is required."; return; }
             string ip = txtIp.Text.Trim();
-            if (ip.Length == 0) { lblTest.Text = "Isi IP kamera dulu."; return; }
+            if (ip.Length == 0) { lblTest.Text = "Enter the camera IP first."; return; }
             b.Enabled = false; btnTest.Enabled = false;
-            lblTest.Text = "Mencari URL RTSP (ONVIF, templat NVR, pola merk)... bisa sampai 1-2 menit";
+            lblTest.Text = "Searching for the RTSP URL (ONVIF, NVR template, brand patterns)... may take 1-2 minutes";
             string cu, cp;
             Rtsp.Creds(nvr, cam, out cu, out cp);
             string tpl = nvr.RtspTemplate;
@@ -169,7 +169,7 @@ namespace IproNvrTool
             }).ContinueWith(task => Ui.Post(this, delegate
             {
                 b.Enabled = true; btnTest.Enabled = true;
-                if (task.IsFaulted) { lblTest.Text = "Gagal: " + task.Exception.GetBaseException().Message; return; }
+                if (task.IsFaulted) { lblTest.Text = "Failed: " + task.Exception.GetBaseException().Message; return; }
                 DiscoveryResult r = task.Result;
                 lblTest.Text = r.Summary();
                 if (r.SubTemplate != null)
@@ -184,24 +184,24 @@ namespace IproNvrTool
         void TestRtsp()
         {
             string exe = FfmpegPipe.FindExe();
-            if (exe == null) { lblTest.Text = "Butuh ffmpeg.exe."; return; }
+            if (exe == null) { lblTest.Text = "ffmpeg.exe is required."; return; }
             string sub = SubUrl();
-            if (sub.Length == 0) { lblTest.Text = "Isi IP kamera + template RTSP NVR (atau URL RTSP) dulu."; return; }
+            if (sub.Length == 0) { lblTest.Text = "Enter the camera IP + NVR RTSP template (or an RTSP URL) first."; return; }
             string main = StreamProbe.MainFromSub(sub);
             btnTest.Enabled = false;
-            lblTest.Text = "Menguji (hingga ~25 detik)...";
+            lblTest.Text = "Testing (up to ~25 seconds)...";
             Task.Run(delegate
             {
                 string e1, e2 = null;
                 StreamInfo s = StreamProbe.Probe(exe, sub, out e1);
                 StreamInfo m = main != null ? StreamProbe.Probe(exe, main, out e2) : null;
-                string t = "Sub: " + (s != null ? s.ToString() : "gagal (" + e1 + ")");
-                if (main != null) t += "\nMain: " + (m != null ? m.ToString() : "gagal (" + e2 + ")");
+                string t = "Sub: " + (s != null ? s.ToString() : "failed (" + e1 + ")");
+                if (main != null) t += "\nMain: " + (m != null ? m.ToString() : "failed (" + e2 + ")");
                 return t;
             }).ContinueWith(task => Ui.Post(this, delegate
             {
                 btnTest.Enabled = true;
-                lblTest.Text = task.IsFaulted ? "Gagal: " + task.Exception.GetBaseException().Message : task.Result;
+                lblTest.Text = task.IsFaulted ? "Failed: " + task.Exception.GetBaseException().Message : task.Result;
             }));
         }
 
@@ -210,7 +210,7 @@ namespace IproNvrTool
             string rtsp = txtRtsp.Text.Trim();
             if (rtsp.Length > 0 && !rtsp.StartsWith("rtsp://", StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show("URL RTSP harus diawali rtsp://");
+                MessageBox.Show("The RTSP URL must start with rtsp://");
                 return;
             }
             cam.Name = txtName.Text.Trim();
@@ -219,7 +219,7 @@ namespace IproNvrTool
             cam.Note = txtNote.Text.Trim();
             cam.RtspUrl = rtsp;
             try { Db.UpdateCamerasManual(new System.Collections.Generic.List<CameraRecord> { cam }); }
-            catch (Exception ex) { MessageBox.Show("Gagal menyimpan: " + ex.Message); return; }
+            catch (Exception ex) { MessageBox.Show("Failed to save: " + ex.Message); return; }
             DialogResult = DialogResult.OK;
         }
     }

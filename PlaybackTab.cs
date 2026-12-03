@@ -46,11 +46,11 @@ namespace IproNvrTool
             dtp.Margin = new Padding(3, 5, 3, 3);
             dtp.Value = DateTime.Now.AddMinutes(-10);
             numInterval = Ui.Num(300, 60000, Math.Max(300, AppSettings.Current.PlaybackIntervalMs), 70);
-            row1.Controls.Add(Ui.Lbl("Kamera"));
+            row1.Controls.Add(Ui.Lbl("Camera"));
             row1.Controls.Add(numCam);
-            row1.Controls.Add(Ui.Lbl("Waktu (lokal PC)"));
+            row1.Controls.Add(Ui.Lbl("Time (PC local)"));
             row1.Controls.Add(dtp);
-            row1.Controls.Add(Ui.Btn("Lompat ke Waktu & Putar", delegate { DoGoto(); }));
+            row1.Controls.Add(Ui.Btn("Go to Time & Play", delegate { DoGoto(); }));
             row1.Controls.Add(Ui.Lbl("Interval ambil frame (ms; spec: >= 3000)"));
             row1.Controls.Add(numInterval);
 
@@ -59,12 +59,12 @@ namespace IproNvrTool
             row2.Controls.Add(Ui.Btn("Reverse", delegate { DoSimple("BPLAY", "BPLAY", true, false); }));
             row2.Controls.Add(Ui.Btn("Pause", delegate { DoPause(); }));
             row2.Controls.Add(Ui.Btn("|< Frame Sebelumnya", delegate { DoStep("PREVFRAME"); }));
-            row2.Controls.Add(Ui.Btn("Frame Berikut >|", delegate { DoStep("NEXTFRAME"); }));
+            row2.Controls.Add(Ui.Btn("Next Frame >|", delegate { DoStep("NEXTFRAME"); }));
             row2.Controls.Add(Ui.Btn("Fast Reverse", delegate { DoSimple("REW", "REW", true, true); }));
             row2.Controls.Add(Ui.Btn("Fast Forward", delegate { DoSimple("FF", "FF", true, true); }));
             row2.Controls.Add(Ui.Btn("Stop", delegate { DoStop(); }));
-            row2.Controls.Add(Ui.Btn("Simpan GOP (H.264/H.265)", delegate { SaveGop(); }));
-            row2.Controls.Add(Ui.Btn("Simpan Audio ~1 dtk", delegate { SaveAudio(); }));
+            row2.Controls.Add(Ui.Btn("Save GOP (H.264/H.265)", delegate { SaveGop(); }));
+            row2.Controls.Add(Ui.Btn("Save Audio ~1 s", delegate { SaveAudio(); }));
 
             pic = new PictureBox();
             pic.Dock = DockStyle.Fill;
@@ -72,8 +72,8 @@ namespace IproNvrTool
             pic.BackColor = Color.Black;
 
             var bottom = Ui.Flow();
-            lblTime = Ui.Lbl("Waktu frame: -");
-            lblStatus = Ui.Lbl("Siap.");
+            lblTime = Ui.Lbl("Frame time: -");
+            lblStatus = Ui.Lbl("Ready.");
             bottom.Controls.Add(lblTime);
             bottom.Controls.Add(lblStatus);
 
@@ -152,7 +152,7 @@ namespace IproNvrTool
             {
                 Prepare(cam);
                 Sessions.Play.Cmd("hdrctl.cgi", "PC=AS60&PLAYCMD=GOTODATE&2ND=OFF&TIMEF=" + Timef.Format(t) + "&SDBACKUP=0&NOTIME=ON");
-                Status("Putar dari " + label + " (kamera " + cam + ")");
+                Status("Playing from " + label + " (camera " + cam + ")");
                 Fetch();
             });
             StartTimer();
@@ -180,7 +180,7 @@ namespace IproNvrTool
         {
             if (!curUtc.HasValue)
             {
-                Status("Mulai playback dulu (Lompat ke Waktu & Putar).");
+                Status("Start playback first (Go to Time & Play).");
                 return;
             }
             int cam = activeCam;
@@ -212,7 +212,7 @@ namespace IproNvrTool
         {
             if (!curUtc.HasValue)
             {
-                Status("Mulai playback dulu.");
+                Status("Start playback first.");
                 return;
             }
             int cam = activeCam;
@@ -254,7 +254,7 @@ namespace IproNvrTool
 
             if (f.Video.Count == 0)
             {
-                Status("Tidak ada data video pada waktu tersebut (" + data.Length + " byte).");
+                Status("No video data at that time (" + data.Length + " bytes).");
                 return;
             }
 
@@ -266,7 +266,7 @@ namespace IproNvrTool
                     Image old = pic.Image;
                     pic.Image = img;
                     if (old != null) old.Dispose();
-                    lblTime.Text = "Waktu frame: " + (curUtc.HasValue ? curUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : "-");
+                    lblTime.Text = "Frame time: " + (curUtc.HasValue ? curUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : "-");
                 });
             }
             else
@@ -279,9 +279,9 @@ namespace IproNvrTool
                 lastGopExt = f.Codec == "H265" ? ".h265" : ".h264";
                 Ui.Post(this, delegate
                 {
-                    lblTime.Text = "Waktu GOP: " + (curUtc.HasValue ? curUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : "-");
+                    lblTime.Text = "GOP time: " + (curUtc.HasValue ? curUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : "-");
                 });
-                Status(f.Codec + ": GOP berisi " + f.Video.Count + " gambar diterima (tidak ditampilkan, gunakan 'Simpan GOP').");
+                Status(f.Codec + ": GOP with " + f.Video.Count + " pictures received (not displayed, use 'Save GOP').");
             }
         }
 
@@ -290,7 +290,7 @@ namespace IproNvrTool
             byte[] g = lastGop;
             if (g == null)
             {
-                MessageBox.Show("Belum ada GOP H.264/H.265 yang diterima.");
+                MessageBox.Show("No H.264/H.265 GOP received yet.");
                 return;
             }
             using (var d = new SaveFileDialog())
@@ -305,7 +305,7 @@ namespace IproNvrTool
         {
             if (!curUtc.HasValue)
             {
-                Status("Mulai playback dulu.");
+                Status("Start playback first.");
                 return;
             }
             int cam = activeCam;

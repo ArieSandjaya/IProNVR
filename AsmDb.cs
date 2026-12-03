@@ -783,7 +783,7 @@ CREATE TABLE IF NOT EXISTS view_state (
             {
                 string err; bool unreachable;
                 UserRec su = ServerLink.Login(name, pass, out err, out unreachable);
-                if (su != null) { try { CacheUser(su, pass); } catch (Exception ex) { Log.Write("Simpan cache user: " + ex.Message); } return su; }
+                if (su != null) { try { CacheUser(su, pass); } catch (Exception ex) { Log.Write("Save user cache: " + ex.Message); } return su; }
                 if (!unreachable) return null;      // server menolak (nama/password salah)
                 // server mati: boleh masuk dengan akun yang pernah login di PC ini
             }
@@ -811,7 +811,7 @@ CREATE TABLE IF NOT EXISTS view_state (
         /// <summary>Syarat password: 8-32 karakter, memuat minimal 3 dari 4 jenis (huruf besar, kecil, angka, simbol).</summary>
         public static string CheckPassword(string p)
         {
-            if (p == null || p.Length < 8 || p.Length > 32) return "Password harus 8-32 karakter.";
+            if (p == null || p.Length < 8 || p.Length > 32) return "The password must be 8-32 characters.";
             int kinds = 0;
             bool up = false, lo = false, dg = false, sy = false;
             foreach (char ch in p)
@@ -825,7 +825,7 @@ CREATE TABLE IF NOT EXISTS view_state (
             if (lo) kinds++;
             if (dg) kinds++;
             if (sy) kinds++;
-            return kinds >= 3 ? null : "Password harus memuat minimal 3 dari 4 jenis: huruf besar, huruf kecil, angka, simbol.";
+            return kinds >= 3 ? null : "The password must contain at least 3 of 4 types: uppercase letters, lowercase letters, digits, symbols.";
         }
 
         // ---------- level ----------

@@ -147,18 +147,18 @@ namespace IproNvrTool
 
         static bool IsPrimary(string t)
         {
-            return t.StartsWith("Mulai", StringComparison.Ordinal)
-                || t == "Simpan / Registrasi" || t == "OK"
-                || t.StartsWith("Tes Login", StringComparison.Ordinal)
-                || t.StartsWith("Tes Koneksi", StringComparison.Ordinal)
-                || t == "Isi Otomatis" || t == "Ambil Daftar Kamera"
-                || t.StartsWith("Pakai Sebagai", StringComparison.Ordinal);
+            return t.StartsWith("Mulai", StringComparison.Ordinal) || t.StartsWith("Start", StringComparison.Ordinal)
+                || t == "Simpan / Registrasi" || t == "Save / Register" || t == "OK"
+                || t.StartsWith("Tes Login", StringComparison.Ordinal) || t.StartsWith("Test Login", StringComparison.Ordinal)
+                || t.StartsWith("Tes Koneksi", StringComparison.Ordinal) || t.StartsWith("Test Connection", StringComparison.Ordinal)
+                || t == "Isi Otomatis" || t == "Auto-fill" || t == "Ambil Daftar Kamera" || t == "Get Camera List"
+                || t.StartsWith("Pakai Sebagai", StringComparison.Ordinal) || t.StartsWith("Use As", StringComparison.Ordinal);
         }
 
         static bool IsDanger(string t)
         {
-            return t.StartsWith("Stop", StringComparison.Ordinal) || t.StartsWith("Hapus", StringComparison.Ordinal)
-                || t.StartsWith("Batal", StringComparison.Ordinal) || t.StartsWith("Kosongkan", StringComparison.Ordinal);
+            return t.StartsWith("Stop", StringComparison.Ordinal) || t.StartsWith("Hapus", StringComparison.Ordinal) || t.StartsWith("Delete", StringComparison.Ordinal)
+                || t.StartsWith("Batal", StringComparison.Ordinal) || t.StartsWith("Cancel", StringComparison.Ordinal) || t.StartsWith("Kosongkan", StringComparison.Ordinal) || t.StartsWith("Clear", StringComparison.Ordinal);
         }
 
         static void StyleButton(Button b, Palette p)

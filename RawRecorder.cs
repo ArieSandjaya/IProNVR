@@ -60,7 +60,7 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                if (!_stop) Log.Write("Rekam CAM " + _cam + ": " + ex.Message);
+                if (!_stop) Log.Write("Recording CAM " + _cam + ": " + ex.Message);
             }
             finally
             {

@@ -67,7 +67,7 @@ namespace IproNvrTool
                 if (b < 0) return sb.Length == 0 ? null : sb.ToString();
                 if (b == '\n') return sb.ToString().TrimEnd('\r');
                 sb.Append((char)b);
-                if (sb.Length > 16384) throw new IOException("Baris header multipart terlalu panjang (bukan stream multipart?)");
+                if (sb.Length > 16384) throw new IOException("Multipart header line too long (not a multipart stream?)");
             }
         }
 
@@ -95,7 +95,7 @@ namespace IproNvrTool
                 int b = _s.ReadByte();
                 if (b < 0) return ms.Length > 0 ? ms.ToArray() : null;
                 ms.WriteByte((byte)b);
-                if (ms.Length > 32 * 1024 * 1024) throw new IOException("Data multipart terlalu besar tanpa boundary.");
+                if (ms.Length > 32 * 1024 * 1024) throw new IOException("Multipart data too large without a boundary.");
                 if (b == '-' && ms.Length >= 4)
                 {
                     byte[] buf = ms.GetBuffer();

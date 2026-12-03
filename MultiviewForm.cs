@@ -112,26 +112,26 @@ namespace IproNvrTool
             cmbFormat = Ui.Combo(LiveFormats.Items, fmtIndex, 80);
             numW = Ui.Num(0, 1920, decW, 65);
             numGap = Ui.Num(0, 5000, gap, 65);
-            cmbNvr = Ui.Combo(new string[] { "Semua NVR" }, 0, 170);
+            cmbNvr = Ui.Combo(new string[] { "All NVRs" }, 0, 170);
             nvrComboIds.Add(0);
             lblState = Ui.Lbl("");
 
-            top.Controls.Add(Ui.Lbl("Tampilan:"));
+            top.Controls.Add(Ui.Lbl("View:"));
             top.Controls.Add(cmbGrid);
             top.Controls.Add(Ui.Lbl("Codec NVR:"));
             top.Controls.Add(cmbFormat);
-            top.Controls.Add(Ui.Lbl("Lebar dekode px (0=asli):"));
+            top.Controls.Add(Ui.Lbl("Decode width px (0=original):"));
             top.Controls.Add(numW);
-            top.Controls.Add(Ui.Lbl("Jeda antar kamera ms:"));
+            top.Controls.Add(Ui.Lbl("Delay between cameras (ms):"));
             top.Controls.Add(numGap);
-            top.Controls.Add(Ui.Btn("Mulai", delegate { StartAll(); }));
+            top.Controls.Add(Ui.Btn("Start", delegate { StartAll(); }));
             top.Controls.Add(Ui.Btn("Stop", delegate { StopAll(null); }));
             top.Controls.Add(Ui.Lbl("|"));
-            top.Controls.Add(Ui.Lbl("Isi otomatis dari:"));
+            top.Controls.Add(Ui.Lbl("Auto-fill from:"));
             top.Controls.Add(cmbNvr);
-            top.Controls.Add(Ui.Btn("Isi Otomatis", delegate { AutoFill(); }));
-            top.Controls.Add(Ui.Btn("Kosongkan Semua", delegate { ClearAll(); }));
-            top.Controls.Add(Ui.Btn("Layar Penuh (F11)", delegate { SetFullscreen(!full); }));
+            top.Controls.Add(Ui.Btn("Auto-fill", delegate { AutoFill(); }));
+            top.Controls.Add(Ui.Btn("Clear All", delegate { ClearAll(); }));
+            top.Controls.Add(Ui.Btn("Full Screen (F11)", delegate { SetFullscreen(!full); }));
             top.Controls.Add(lblState);
             root.Controls.Add(top, 0, 0);
 
@@ -194,16 +194,16 @@ namespace IproNvrTool
         {
             menu = new MenuStrip();
             var m = new ToolStripMenuItem("Multiview");
-            m.DropDownItems.Add("Ganti nama...", null, delegate { RenameConfig(); });
-            m.DropDownItems.Add("Hapus konfigurasi ini...", null, delegate { DeleteConfig(); });
+            m.DropDownItems.Add("Rename...", null, delegate { RenameConfig(); });
+            m.DropDownItems.Add("Delete this configuration...", null, delegate { DeleteConfig(); });
             m.DropDownItems.Add(new ToolStripSeparator());
-            m.DropDownItems.Add("Layar penuh / normal (F11)", null, delegate { SetFullscreen(!full); });
-            var mon = new ToolStripMenuItem("Pindahkan ke monitor");
+            m.DropDownItems.Add("Full screen / normal (F11)", null, delegate { SetFullscreen(!full); });
+            var mon = new ToolStripMenuItem("Move to monitor");
             mon.DropDownOpening += delegate { FillMonitorMenu(mon); };
             mon.DropDownItems.Add("(memuat...)");
             m.DropDownItems.Add(mon);
             m.DropDownItems.Add(new ToolStripSeparator());
-            m.DropDownItems.Add("Tutup jendela ini", null, delegate { Close(); });
+            m.DropDownItems.Add("Close this window", null, delegate { Close(); });
             menu.Items.Add(m);
             Controls.Add(menu);
             MainMenuStrip = menu;
@@ -279,7 +279,7 @@ namespace IproNvrTool
 
         void RenameConfig()
         {
-            string s = Ui.Ask("Ganti nama multiview", "Nama baru:", cfgName);
+            string s = Ui.Ask("Rename multiview", "New name:", cfgName);
             if (s == null) return;
             s = Sanitize(s);
             if (s.Length == 0 || s == cfgName) return;
@@ -290,7 +290,7 @@ namespace IproNvrTool
             }
             if (taken)
             {
-                MessageBox.Show("Sudah ada multiview bernama '" + s + "'.");
+                MessageBox.Show("A multiview named '" + s + "' already exists.");
                 return;
             }
             try
@@ -304,17 +304,17 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Gagal mengganti nama: " + ex.Message);
+                MessageBox.Show("Failed to rename: " + ex.Message);
             }
         }
 
         void DeleteConfig()
         {
-            DialogResult a = MessageBox.Show("Hapus konfigurasi multiview '" + cfgName + "' dan tutup jendela ini?",
-                "Hapus multiview", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            DialogResult a = MessageBox.Show("Delete multiview configuration '" + cfgName + "' and close this window?",
+                "Delete multiview", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (a != DialogResult.Yes) return;
             deleted = true;
-            try { Db.DeleteMultiview(cfgName); } catch (Exception ex) { Log.Write("Multiview: gagal menghapus: " + ex.Message); }
+            try { Db.DeleteMultiview(cfgName); } catch (Exception ex) { Log.Write("Multiview: delete failed: " + ex.Message); }
             Close();
         }
 
@@ -331,7 +331,7 @@ namespace IproNvrTool
             try { return Db.ListMultiviewNames(); }
             catch (Exception ex)
             {
-                Log.Write("Multiview: database tidak terbaca: " + ex.Message);
+                Log.Write("Multiview: database unreadable: " + ex.Message);
                 return new List<string>();
             }
         }
@@ -344,7 +344,7 @@ namespace IproNvrTool
             try { names = Db.ListOpenMultiviewNames(); }
             catch (Exception ex)
             {
-                Log.Write("Multiview: gagal memulihkan jendela: " + ex.Message);
+                Log.Write("Multiview: failed to restore window: " + ex.Message);
                 return;
             }
             foreach (string nm in names)
@@ -378,12 +378,12 @@ namespace IproNvrTool
             int k = 1;
             List<string> existing = ListNames();
             while (existing.Exists(delegate (string x) { return string.Equals(x, "Multiview " + k, StringComparison.OrdinalIgnoreCase); })) k++;
-            string s = Ui.Ask("Multiview baru", "Nama multiview:", "Multiview " + k);
+            string s = Ui.Ask("New multiview", "Multiview name:", "Multiview " + k);
             if (s == null) return;
             s = Sanitize(s);
             if (s.Length == 0) return;
             if (existing.Exists(delegate (string x) { return string.Equals(x, s, StringComparison.OrdinalIgnoreCase); }))
-                MessageBox.Show("Sudah ada multiview bernama '" + s + "'. Dibuka saja.");
+                MessageBox.Show("A multiview named '" + s + "' already exists. Opening it.");
             OpenNamed(s);
         }
 
@@ -416,7 +416,7 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                Log.Write("Multiview: database NVR tidak terbaca: " + ex.Message);
+                Log.Write("Multiview: NVR database unreadable: " + ex.Message);
             }
         }
 
@@ -440,7 +440,7 @@ namespace IproNvrTool
             suppress = true;
             cmbNvr.Items.Clear();
             nvrComboIds.Clear();
-            cmbNvr.Items.Add("Semua NVR");
+            cmbNvr.Items.Add("All NVRs");
             nvrComboIds.Add(0);
             foreach (NvrRecord r in nvrMap.Values)
             {
@@ -507,8 +507,8 @@ namespace IproNvrTool
             l.TextAlign = ContentAlignment.MiddleCenter;
             l.ForeColor = Theme.Dark.Muted;
             l.Text = s.Assigned
-                ? s.Label + "\r\n(klik dua kali untuk ganti kamera)"
-                : "Slot " + (idx + 1) + "\r\nklik dua kali untuk memilih kamera";
+                ? s.Label + "\r\n(double-click to change camera)"
+                : "Slot " + (idx + 1) + "\r\ndouble-click to choose a camera";
             p.Controls.Add(l);
             ContextMenuStrip m = MakeMenu(idx);
             p.ContextMenuStrip = m;
@@ -537,11 +537,11 @@ namespace IproNvrTool
         ContextMenuStrip MakeMenu(int idx)
         {
             var m = new ContextMenuStrip();
-            m.Items.Add("Pilih kamera...", null, delegate { Choose(idx); });
-            m.Items.Add("Kosongkan slot", null, delegate { ClearSlot(idx); });
-            m.Items.Add("Buka di jendela sendiri", null, delegate { OpenWindow(idx); });
-            m.Items.Add("Simpan snapshot...", null, delegate { Snapshot(idx); });
-            m.Items.Add("Layar penuh / normal (F11)", null, delegate { SetFullscreen(!full); });
+            m.Items.Add("Choose camera...", null, delegate { Choose(idx); });
+            m.Items.Add("Clear slot", null, delegate { ClearSlot(idx); });
+            m.Items.Add("Open in its own window", null, delegate { OpenWindow(idx); });
+            m.Items.Add("Save snapshot...", null, delegate { Snapshot(idx); });
+            m.Items.Add("Full screen / normal (F11)", null, delegate { SetFullscreen(!full); });
             Theme.StyleMenu(m, true);
             return m;
         }
@@ -575,7 +575,7 @@ namespace IproNvrTool
             }
             if (assigned == 0)
             {
-                MessageBox.Show("Belum ada kamera di slot. Klik dua kali sebuah slot, atau pakai 'Isi Otomatis'.");
+                MessageBox.Show("No camera in any slot. Double-click a slot, or use 'Auto-fill'.");
                 return;
             }
             running = true;
@@ -587,7 +587,7 @@ namespace IproNvrTool
                 StartSlot(i, k * (int)numGap.Value);
                 k++;
             }
-            lblState.Text = "Berjalan: " + k + " kamera.";
+            lblState.Text = "Running: " + k + " cameras.";
         }
 
         void StartSlot(int i, int delayMs)
@@ -596,7 +596,7 @@ namespace IproNvrTool
             NvrRecord nvr;
             if (!nvrMap.TryGetValue(s.NvrId, out nvr))
             {
-                Log.Write("Multiview slot " + (i + 1) + ": NVR tidak ada lagi di database.");
+                Log.Write("Multiview slot " + (i + 1) + ": the NVR is no longer in the database.");
                 return;
             }
             s.Sess = SessionFor(nvr, s.Channel);
@@ -621,7 +621,7 @@ namespace IproNvrTool
                 }
                 catch (Exception ex)
                 {
-                    Log.Write("Multiview: daftar kamera NVR tidak terbaca: " + ex.Message);
+                    Log.Write("Multiview: NVR camera list unreadable: " + ex.Message);
                 }
                 camCache[nvrId] = map;
             }
@@ -674,7 +674,7 @@ namespace IproNvrTool
             running = false;
             BuildGrid(); // membuang kotak lama (termasuk tile) dan memasang placeholder
             SaveLayout();
-            lblState.Text = "Berhenti.";
+            lblState.Text = "Stopped.";
             Task.Run(delegate
             {
                 foreach (LiveTile t in tiles)
@@ -777,7 +777,7 @@ namespace IproNvrTool
         {
             if (running)
             {
-                MessageBox.Show("Tekan Stop dulu.");
+                MessageBox.Show("Press Stop first.");
                 return;
             }
             for (int i = 0; i < MaxCells; i++)
@@ -796,7 +796,7 @@ namespace IproNvrTool
         {
             if (running)
             {
-                MessageBox.Show("Tekan Stop dulu.");
+                MessageBox.Show("Press Stop first.");
                 return;
             }
             LoadNvrMap();
@@ -821,12 +821,12 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Gagal membaca daftar kamera: " + ex.Message);
+                MessageBox.Show("Failed to read the camera list: " + ex.Message);
                 return;
             }
             if (filled == 0)
             {
-                MessageBox.Show("Tidak ada kamera berstatus 'Terdaftar & normal'. Ambil daftar kamera di tab Daftar NVR dulu.");
+                MessageBox.Show("No camera has the status 'Registered & normal'. Fetch the camera list in the NVR List tab first.");
                 return;
             }
             for (int i = filled; i < MaxCells; i++)
@@ -838,7 +838,7 @@ namespace IproNvrTool
             }
             BuildGrid();
             SaveLayout();
-            lblState.Text = filled + " slot terisi. Tekan Mulai.";
+            lblState.Text = filled + " slots filled. Press Start.";
         }
 
         void SetSlot(int i, NvrRecord nvr, int channel, string camName)
@@ -863,7 +863,7 @@ namespace IproNvrTool
             NvrRecord nvr;
             if (!s.Assigned || !nvrMap.TryGetValue(s.NvrId, out nvr))
             {
-                MessageBox.Show("Slot ini belum berisi kamera.");
+                MessageBox.Show("This slot has no camera yet.");
                 return;
             }
             var f = new CameraViewForm(nvr, s.Channel, s.CamName);
@@ -876,7 +876,7 @@ namespace IproNvrTool
             LiveTile t = slots[i].Tile;
             if (t == null || t.LastJpeg == null)
             {
-                MessageBox.Show("Belum ada gambar pada slot ini.");
+                MessageBox.Show("No picture in this slot yet.");
                 return;
             }
             using (var d = new SaveFileDialog())
@@ -901,12 +901,12 @@ namespace IproNvrTool
         {
             if (nvrs.Count == 0)
             {
-                MessageBox.Show("Belum ada NVR terdaftar. Daftarkan NVR di tab 'Daftar NVR' dulu.");
+                MessageBox.Show("No NVR registered yet. Register an NVR in the 'NVR List' tab first.");
                 return null;
             }
             using (var f = new Form())
             {
-                f.Text = "Pilih kamera untuk slot";
+                f.Text = "Choose camera for slot";
                 f.FormBorderStyle = FormBorderStyle.FixedDialog;
                 f.StartPosition = FormStartPosition.CenterParent;
                 f.MinimizeBox = false;
@@ -927,7 +927,7 @@ namespace IproNvrTool
                 lst.Height = 330;
 
                 var chk = new CheckBox();
-                chk.Text = "Tampilkan juga kanal 'tidak terdaftar'";
+                chk.Text = "Also show 'unregistered' channels";
                 chk.Left = 10;
                 chk.Top = 376;
                 chk.Width = 300;
@@ -938,7 +938,7 @@ namespace IproNvrTool
                 ok.Top = 396;
                 ok.Width = 75;
                 var cancel = new Button();
-                cancel.Text = "Batal";
+                cancel.Text = "Cancel";
                 cancel.Left = 355;
                 cancel.Top = 396;
                 cancel.Width = 75;
@@ -960,7 +960,7 @@ namespace IproNvrTool
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("Gagal membaca kamera: " + ex.Message);
+                        MessageBox.Show("Failed to read the camera: " + ex.Message);
                     }
                     if (lst.Items.Count > 0) lst.SelectedIndex = 0;
                 };
@@ -968,7 +968,7 @@ namespace IproNvrTool
                 {
                     if (lst.SelectedItem == null)
                     {
-                        MessageBox.Show("Pilih sebuah kamera.");
+                        MessageBox.Show("Select a camera.");
                         return;
                     }
                     f.DialogResult = DialogResult.OK;
@@ -1049,7 +1049,7 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                Log.Write("Multiview: konfigurasi tidak tersimpan ke database: " + ex.Message);
+                Log.Write("Multiview: configuration not saved to the database: " + ex.Message);
             }
         }
 
@@ -1082,7 +1082,7 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                Log.Write("Multiview: konfigurasi tidak terbaca dari database: " + ex.Message);
+                Log.Write("Multiview: configuration unreadable from the database: " + ex.Message);
             }
         }
     }

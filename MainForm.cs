@@ -25,11 +25,11 @@ namespace IproNvrTool
             liveTab = new LiveTab();
             regTab = new NvrRegTab();
             regTab.UseAsActive += OnUseNvr;
-            AddTab(tabs, "Koneksi", connTab);
-            AddTab(tabs, "Daftar NVR", regTab);
+            AddTab(tabs, "Connection", connTab);
+            AddTab(tabs, "NVR List", regTab);
             AddTab(tabs, "Live & PTZ", liveTab);
             AddTab(tabs, "Playback", new PlaybackTab());
-            AddTab(tabs, "Info Recorder", new InfoTab());
+            AddTab(tabs, "Recorder Info", new InfoTab());
             AddTab(tabs, "Download", new DownloadTab());
 
             var root = new Panel();
@@ -78,35 +78,35 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                Log.Write("Daftar kamera untuk tab Live: " + ex.Message);
+                Log.Write("Camera list for Live tab: " + ex.Message);
             }
-            Log.Write("Koneksi aktif: " + n.Name + " (" + n.Host + ":" + n.Port + ")");
+            Log.Write("Active connection: " + n.Name + " (" + n.Host + ":" + n.Port + ")");
         }
 
         /// <summary>Menu Multiview: jendela baru atau buka konfigurasi tersimpan (tiap jendela punya konfigurasi sendiri).</summary>
         static void BuildMultiviewMenu(ToolStripMenuItem mv)
         {
             mv.DropDownItems.Clear();
-            mv.DropDownItems.Add("Multiview Baru...", null, delegate { MultiviewForm.CreateNew(); });
+            mv.DropDownItems.Add("New Multiview...", null, delegate { MultiviewForm.CreateNew(); });
             mv.DropDownItems.Add(new ToolStripSeparator());
             List<string> names = MultiviewForm.ListNames();
             if (names.Count == 0)
             {
-                var none = new ToolStripMenuItem("(belum ada multiview tersimpan)");
+                var none = new ToolStripMenuItem("(no saved multiviews)");
                 none.Enabled = false;
                 mv.DropDownItems.Add(none);
             }
             foreach (string name in names)
             {
                 string nm = name;
-                mv.DropDownItems.Add(nm + (MultiviewForm.IsOpen(nm) ? "   (terbuka)" : ""), null, delegate { MultiviewForm.OpenNamed(nm); });
+                mv.DropDownItems.Add(nm + (MultiviewForm.IsOpen(nm) ? "   (open)" : ""), null, delegate { MultiviewForm.OpenNamed(nm); });
             }
             mv.DropDownItems.Add(new ToolStripSeparator());
-            mv.DropDownItems.Add("Buka Semua yang Tersimpan", null, delegate
+            mv.DropDownItems.Add("Open All Saved", null, delegate
             {
                 foreach (string nm in MultiviewForm.ListNames()) MultiviewForm.OpenNamed(nm);
             });
-            mv.DropDownItems.Add("Tutup Semua Multiview", null, delegate { MultiviewForm.CloseAll(); });
+            mv.DropDownItems.Add("Close All Multiviews", null, delegate { MultiviewForm.CloseAll(); });
             Theme.StyleItems(mv.DropDownItems, false);
         }
 

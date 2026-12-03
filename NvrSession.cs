@@ -82,7 +82,7 @@ namespace IproNvrTool
                 if (_timer != null) { _timer.Dispose(); _timer = null; }
             }
             // sengaja TIDAK logout UID lama: kamera lain yang memakai UID ini masih streaming; UID akan kedaluwarsa sendiri di NVR
-            Log.Write("Sesi [" + _name + "] dibuang (UID=" + uid + "), login ulang pada perintah berikutnya.");
+            Log.Write("Session [" + _name + "] discarded (UID=" + uid + "), logging in again on the next command.");
         }
         public bool IsLoggedIn { get { return _uid != null; } }
 
@@ -105,7 +105,7 @@ namespace IproNvrTool
                 _liveReady = true;
                 r = r.Replace("\r", " ").Replace("\n", " ").Trim();
                 if (r.Length > 120) r = r.Substring(0, 120);
-                Log.Write("Setup live [" + _name + "] hdrctl -> " + (r.Length == 0 ? "(kosong/OK)" : r));
+                Log.Write("Setup live [" + _name + "] hdrctl -> " + (r.Length == 0 ? "(empty/OK)" : r));
             }
         }
 
@@ -201,7 +201,7 @@ namespace IproNvrTool
             NvrEndpoint ep = _fixedEp ?? NvrEndpoint.FromSettings();
             string text = DownloadText(ep, "/cgi-bin/dlogin.cgi?UID=-1", 15000);
             Match m = Regex.Match(text, @"UID=(\d+)");
-            if (!m.Success) throw new Exception("UID tidak ditemukan pada respons login (cek user/password).");
+            if (!m.Success) throw new Exception("UID not found in the login response (check user/password).");
             _ep = ep;
             _uid = m.Groups[1].Value;
             _gen++;
@@ -225,7 +225,7 @@ namespace IproNvrTool
             catch (Exception ex)
             {
                 _kaFail++;
-                Log.Write("Keep alive [" + _name + "] gagal (" + _kaFail + "): " + ex.Message);
+                Log.Write("Keep alive [" + _name + "] failed (" + _kaFail + "): " + ex.Message);
                 if (_kaFail >= 3) { _kaFail = 0; Invalidate(_gen); }
             }
         }

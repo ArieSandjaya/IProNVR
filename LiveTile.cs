@@ -260,7 +260,7 @@ namespace IproNvrTool
         static string Hex(byte[] d)
         {
             int n = Math.Min(16, d.Length);
-            return n == 0 ? "(kosong)" : BitConverter.ToString(d, 0, n);
+            return n == 0 ? "(empty)" : BitConverter.ToString(d, 0, n);
         }
 
         static string Describe(Exception ex)
@@ -338,7 +338,7 @@ namespace IproNvrTool
             if (_frames > 0 && unchecked(Environment.TickCount - _lastTick) > 30000)
             {
                 _lastTick = Environment.TickCount;
-                Log.Write("CAM " + Cam + ": tidak ada gambar > 30 dtk, memutus untuk sambung ulang.");
+                Log.Write("CAM " + Cam + ": no picture for > 30 s, disconnecting to reconnect.");
                 try { if (_req != null) _req.Abort(); } catch { }
                 FfmpegPipe ff = _ff;
                 if (ff != null) { try { ff.Dispose(); } catch { } }
@@ -372,7 +372,7 @@ namespace IproNvrTool
                     {
                         if (_sess == null)
                         {
-                            Log.Write("CAM " + Cam + ": tidak ada sesi NVR untuk sumber '" + src.Label + "'.");
+                            Log.Write("CAM " + Cam + ": no NVR session for source '" + src.Label + "'.");
                             continue;
                         }
                         _sess.EnsureLiveSetup(); // hdrctl.cgi sekali per UID (bukan per kamera)
@@ -388,7 +388,7 @@ namespace IproNvrTool
                         _forceSoftware = true;
                         HwAccels.MarkFailed();
                         _hwError = false;
-                        Log.Write("CAM " + Cam + ": akselerasi GPU gagal, mengulang dengan dekode CPU.");
+                        Log.Write("CAM " + Cam + ": GPU acceleration failed, retrying with CPU decoding.");
                         if (!src.Rtsp)
                         {
                             SendStop();
@@ -397,10 +397,10 @@ namespace IproNvrTool
                         i--;
                         continue;
                     }
-                    if (_frames >= 3) break; // sempat tampil lalu putus: jangan ganti sumber, tampilkan "terputus"
+                    if (_frames >= 3) break; // was displayed then dropped: do not switch source, show "disconnected"
                     if (i + 1 < list.Count)
                     {
-                        Log.Write("CAM " + Cam + ": sumber '" + src.Label + "' tidak menghasilkan gambar, mencoba berikutnya: '" + list[i + 1].Label + "'.");
+                        Log.Write("CAM " + Cam + ": sumber '" + src.Label + "' produced no picture, trying the next one: '" + list[i + 1].Label + "'.");
                         if (!src.Rtsp)
                         {
                             SendStop();
@@ -442,7 +442,7 @@ namespace IproNvrTool
                     if (_pic.Image != null) { Image o = _pic.Image; _pic.Image = null; o.Dispose(); }
                     h = _pic.Handle;
                 }));
-                Log.Write("CAM " + Cam + ": membuka " + src.Label + " " + StreamSource.MaskUrl(src.Url) + " [LibVLC]");
+                Log.Write("CAM " + Cam + ": opening " + src.Label + " " + StreamSource.MaskUrl(src.Url) + " [LibVLC]");
                 SetTitle("CAM " + Cam + " - connecting RTSP (VLC)...");
                 opening = true;
                 vp = VlcPlayer.Open(h, src.Url);
@@ -458,7 +458,7 @@ namespace IproNvrTool
                     string st = vp.State;
                     if (st == "Error" || st == "Ended" || st == "Stopped")
                     {
-                        if (!_stop) Log.Write("CAM " + Cam + ": LibVLC status " + st + " setelah " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0") + " dtk.");
+                        if (!_stop) Log.Write("CAM " + Cam + ": LibVLC status " + st + " after " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0") + " s.");
                         break;
                     }
                     int now = Environment.TickCount;
@@ -474,14 +474,14 @@ namespace IproNvrTool
                     }
                     else if (unchecked(now - lastProg) > (_frames == 0 ? 15000 : 10000))
                     {
-                        Log.Write("CAM " + Cam + ": LibVLC tidak ada kemajuan " + (_frames == 0 ? "15" : "10") + " dtk, menyambung ulang.");
+                        Log.Write("CAM " + Cam + ": LibVLC made no progress for " + (_frames == 0 ? "15" : "10") + " s, reconnecting.");
                         break;
                     }
                     if (unchecked(now - nextClick) >= 0) { vp.ClickThrough(); nextClick = now + (_frames < 3 ? 500 : 5000); }
                     Func<bool> nf2 = NeedsFrames;
                     if (nf2 != null && nf2())
                     {
-                        Log.Write("CAM " + Cam + ": butuh frame .NET (fisheye/PTZ virtual), beralih ke ffmpeg.");
+                        Log.Write("CAM " + Cam + ": needs .NET frames (fisheye/virtual PTZ), switching to ffmpeg.");
                         return false;
                     }
                 }
@@ -492,7 +492,7 @@ namespace IproNvrTool
                 Exception e = ex is System.Reflection.TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
                 if (_stop) return true;
                 if (opening) { Vlc.MarkBroken(e.GetType().Name + ": " + e.Message); return false; }
-                Log.Write("CAM " + Cam + ": LibVLC gagal: " + e.Message);
+                Log.Write("CAM " + Cam + ": LibVLC failed: " + e.Message);
                 return true;
             }
             finally
@@ -519,11 +519,11 @@ namespace IproNvrTool
                 string exe = FfmpegPipe.FindExe();
                 if (exe == null)
                 {
-                    Log.Write("CAM " + Cam + ": ffmpeg.exe tidak ditemukan. Letakkan ffmpeg.exe di folder aplikasi, tambahkan ke PATH, atau isi path-nya di tab Koneksi.");
+                    Log.Write("CAM " + Cam + ": ffmpeg.exe not found. Place ffmpeg.exe in the application folder, add it to PATH, or set its path on the Connection tab.");
                     SetTitle("CAM " + Cam + " - ffmpeg.exe required");
                     return;
                 }
-                Log.Write("CAM " + Cam + ": membuka " + src.Label + " " + StreamSource.MaskUrl(src.Url));
+                Log.Write("CAM " + Cam + ": opening " + src.Label + " " + StreamSource.MaskUrl(src.Url));
                 SetTitle("CAM " + Cam + " - connecting RTSP...");
                 _ffCap = FfmpegFpsCap();
                 _bmpMode = AppSettings.Current.UseBmpFrames && !_bmpFailed;
@@ -534,16 +534,16 @@ namespace IproNvrTool
                     Thread.Sleep(200);
                     if (_frames == 0 && sw.ElapsedMilliseconds > 15000)
                     {
-                        Log.Write("CAM " + Cam + ": RTSP tidak menghasilkan gambar dalam 15 dtk.");
+                        Log.Write("CAM " + Cam + ": RTSP produced no picture within 15 s.");
                         break;
                     }
                 }
                 if (!_stop)
-                    Log.Write("CAM " + Cam + ": RTSP berakhir setelah " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0") + " dtk, " + _frames + " gambar.");
+                    Log.Write("CAM " + Cam + ": RTSP ended after " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0") + " s, " + _frames + " frames.");
             }
             catch (Exception ex)
             {
-                if (!_stop) Log.Write("CAM " + Cam + ": RTSP gagal: " + ex.Message);
+                if (!_stop) Log.Write("CAM " + Cam + ": RTSP failed: " + ex.Message);
             }
             finally
             {
@@ -570,7 +570,7 @@ namespace IproNvrTool
                 string exe = FfmpegPipe.FindExe();
                 if (exe == null)
                 {
-                    Log.Write("CAM " + Cam + ": ffmpeg.exe tidak ditemukan. Letakkan ffmpeg.exe di folder aplikasi, tambahkan ke PATH, atau isi path-nya di tab Koneksi.");
+                    Log.Write("CAM " + Cam + ": ffmpeg.exe not found. Place ffmpeg.exe in the application folder, add it to PATH, or set its path on the Connection tab.");
                     SetTitle("CAM " + Cam + " - ffmpeg.exe required");
                     return;
                 }
@@ -593,7 +593,7 @@ namespace IproNvrTool
                     {
                         parts++;
                         if (parts == 1)
-                            Log.Write("CAM " + Cam + ": bagian pertama " + part.H("Content-Type") + ", " + part.Body.Length + " byte, awal: " + Hex(part.Body));
+                            Log.Write("CAM " + Cam + ": bagian pertama " + part.H("Content-Type") + ", " + part.Body.Length + " bytes, start: " + Hex(part.Body));
                         dep.Feed(part.Body, part.Body.Length);
                         if (RtpDepacketizer.Marker(part.Body)) ff.Input.Flush();
                     }
@@ -602,9 +602,9 @@ namespace IproNvrTool
                 if (!_stop)
                 {
                     string hint = parts == 0
-                        ? " NVR menutup stream tanpa mengirim data: cek nomor kamera (harus sesuai nomor di NVR), batas jumlah stream NVR, atau format (H.264/H.265) tidak sesuai kamera."
+                        ? " The NVR closed the stream without sending data: check the camera number (must match the NVR), the NVR stream limit, or whether the format (H.264/H.265) matches the camera."
                         : "";
-                    Log.Write("CAM " + Cam + ": stream " + comp + " berakhir setelah " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0") + " dtk, " + parts + " bagian, " + _frames + " gambar." + hint);
+                    Log.Write("CAM " + Cam + ": stream " + comp + " ended after " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0") + " s, " + parts + " parts, " + _frames + " pictures." + hint);
                 }
             }
             catch (Exception ex)
@@ -612,7 +612,7 @@ namespace IproNvrTool
                 if (ex is WebException) _connFail = true;
                 if (!_stop)
                 {
-                    Log.Write("CAM " + Cam + ": " + comp + " gagal: " + Describe(ex) + " (setelah " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0") + " dtk, " + parts + " bagian)");
+                    Log.Write("CAM " + Cam + ": " + comp + " failed: " + Describe(ex) + " (after " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0") + " s, " + parts + " parts)");
                     SetTitle("CAM " + Cam + " - error");
                 }
             }
@@ -672,7 +672,7 @@ namespace IproNvrTool
             int el = unchecked(Environment.TickCount - _diagTick);
             if (el < 15000) return;
             if (_decodeWidth == 0 || _decodeWidth >= 960)
-                Log.Write("CAM " + Cam + " [" + (_srcLabel ?? "") + (_forceSoftware ? ", CPU" : ", GPU:" + AppSettings.Current.HwAccel) + "] 15 dtk: ffmpeg " + (_prod * 1000 / el)
+                Log.Write("CAM " + Cam + " [" + (_srcLabel ?? "") + (_forceSoftware ? ", CPU" : ", GPU:" + AppSettings.Current.HwAccel) + "] 15 s: ffmpeg " + (_prod * 1000 / el)
                     + " fps, tampil " + ((_prod - _dropBusy - _dropGap) * 1000 / el) + " fps (buang: UI sibuk " + _dropBusy + ", batas fps " + _dropGap + ")");
             _prod = 0; _dropBusy = 0; _dropGap = 0; _diagTick = Environment.TickCount;
         }
@@ -738,13 +738,13 @@ namespace IproNvrTool
                 if (_bmpMode && !_bmpFailed)
                 {
                     _bmpFailed = true;
-                    Log.Write("CAM " + Cam + ": frame BMP gagal didekode (" + ex.Message + "), beralih ke JPEG pada koneksi berikutnya.");
+                    Log.Write("CAM " + Cam + ": BMP frame decode failed (" + ex.Message + "), switching to JPEG on the next connection.");
                     try { _ff.Dispose(); } catch { }   // sambungan ulang otomatis memakai JPEG
                 }
                 if (!_warnedNoVideo)
                 {
                     _warnedNoVideo = true;
-                    Log.Write("CAM " + Cam + ": gagal decode JPEG (" + len + " byte): " + ex.Message);
+                    Log.Write("CAM " + Cam + ": JPEG decode failed (" + len + " bytes): " + ex.Message);
                 }
                 return;
             }

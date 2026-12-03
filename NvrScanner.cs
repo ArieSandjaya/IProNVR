@@ -155,7 +155,7 @@ namespace IproNvrTool
         public static RegistrationResult TestNvr(NvrEndpoint ep)
         {
             var res = new RegistrationResult();
-            var s = new NvrSession("registrasi", ep);
+            var s = new NvrSession("registration", ep);
             try
             {
                 s.Login();
@@ -177,7 +177,7 @@ namespace IproNvrTool
                 }
                 catch (Exception ex)
                 {
-                    Log.Write("Registrasi " + ep.Host + ": info HDD tidak terbaca: " + ex.Message);
+                    Log.Write("Registration " + ep.Host + ": HDD info could not be read: " + ex.Message);
                 }
                 try
                 {
@@ -186,7 +186,7 @@ namespace IproNvrTool
                     if (cl.Items.Count == 0)
                     {
                         string head = cl.Raw.Length > 200 ? cl.Raw.Substring(0, 200) : cl.Raw;
-                        res.CamError = "respons as_getinfo tidak berisi CAM_CONNECT_nnCH (awal respons: " + head.Replace("\r", " ").Replace("\n", " ") + ")";
+                        res.CamError = "as_getinfo response does not contain CAM_CONNECT_nnCH (start of response: " + head.Replace("\r", " ").Replace("\n", " ") + ")";
                     }
                     else
                     {
@@ -196,7 +196,7 @@ namespace IproNvrTool
                 catch (Exception ex)
                 {
                     res.CamError = ex.Message;
-                    Log.Write("Registrasi " + ep.Host + ": daftar kamera gagal diambil: " + ex.Message);
+                    Log.Write("Registration " + ep.Host + ": failed to fetch camera list: " + ex.Message);
                 }
             }
             catch (Exception ex)
@@ -228,7 +228,7 @@ namespace IproNvrTool
         public static void ProbeStreams(NvrEndpoint ep, List<int> channels, int gapMs, List<ScanResult> results,
             Action<int, int, string> progress, CancellationToken ct)
         {
-            var sess = new NvrSession("deteksi " + ep.Host, ep);
+            var sess = new NvrSession("detection " + ep.Host, ep);
             try
             {
                 sess.EnsureLogin();
@@ -239,7 +239,7 @@ namespace IproNvrTool
                 {
                     int ch = channels[i];
                     ct.ThrowIfCancellationRequested();
-                    if (progress != null) progress(i, total, "Kanal " + ch + "...");
+                    if (progress != null) progress(i, total, "Channel " + ch + "...");
 
                     var order = new List<string>();
                     if (preferred != null) order.Add(preferred);
@@ -262,10 +262,10 @@ namespace IproNvrTool
                             break;
                         }
                     }
-                    if (!r.Available) r.Detail = "tidak ada stream (dicoba: " + tried + ")";
+                    if (!r.Available) r.Detail = "no stream (tried: " + tried + ")";
                     results.Add(r);
                     if (progress != null)
-                        progress(i + 1, total, "Kanal " + ch + (r.Available ? ": " + r.Codec : ": tidak ada stream"));
+                        progress(i + 1, total, "Channel " + ch + (r.Available ? ": " + r.Codec : ": no stream"));
                 }
             }
             finally
@@ -359,7 +359,7 @@ namespace IproNvrTool
                     r.Width = dim.W;
                     r.Height = dim.H;
                 }
-                r.Detail = comp + " HTTP, " + parts + " bagian" + (ff == null ? " (resolusi: ffmpeg.exe tidak ada)" : "");
+                r.Detail = comp + " HTTP, " + parts + " parts" + (ff == null ? " (resolution: ffmpeg.exe not found)" : "");
                 return true;
             }
             catch (OperationCanceledException) { throw; }

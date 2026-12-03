@@ -86,18 +86,18 @@ namespace IproNvrTool
                     string status = p.H("X-RecData-Satus");
                     if (status.Length == 0) status = p.H("X-RecData-Status");
                     if (status == "1") return r;
-                    if (status == "3") { r.Busy = true; r.Error = "NVR sedang sibuk (terlalu banyak proses bersamaan)."; return r; }
+                    if (status == "3") { r.Busy = true; r.Error = "NVR busy (too many simultaneous jobs)."; return r; }
                     if (status.Length > 0 && status != "0") { r.Error = "NVR menolak (status " + status + ")."; return r; }
                     AddLines(r, Encoding.ASCII.GetString(p.Body));
                 }
-                if (r.Segments.Count == 0) r.Error = "Format daftar rekaman tidak dikenali.";
+                if (r.Segments.Count == 0) r.Error = "Unrecognized recording list format.";
                 return r;
             }
             AddLines(r, text);
             if (r.Segments.Count == 0 && text.Trim('\r', '\n', ' ', '\0').Length > 0)
             {
                 string head = text.Replace("\r", " ").Replace("\n", " ").Trim();
-                r.Error = "Format daftar rekaman tidak dikenali: " + (head.Length > 80 ? head.Substring(0, 80) : head);
+                r.Error = "Unrecognized recording list format: " + (head.Length > 80 ? head.Substring(0, 80) : head);
             }
             return r;
         }
@@ -440,13 +440,13 @@ namespace IproNvrTool
                     }
                     NvrSession sess;
                     string nk = NvrKey(t.Nvr);
-                    if (!sessions.TryGetValue(nk, out sess)) sessions[nk] = sess = new NvrSession("daftar rekaman " + t.Nvr.Name, t.Nvr.ToEndpoint());
+                    if (!sessions.TryGetValue(nk, out sess)) sessions[nk] = sess = new NvrSession("recording list " + t.Nvr.Name, t.Nvr.ToEndpoint());
                     Fetch(sess, t, hour);
                     if (!closed && changed != null) changed();
                     Thread.Sleep(50);
                 }
             }
-            catch (Exception ex) { Log.Write("Daftar rekaman: " + ex.Message); }
+            catch (Exception ex) { Log.Write("Recording list: " + ex.Message); }
             finally
             {
                 foreach (NvrSession s in sessions.Values) s.Logout();
@@ -500,7 +500,7 @@ namespace IproNvrTool
                 Cache c = CacheOf(t.Key);
                 if (error.Length > 0)
                 {
-                    if (c.Error != error) Log.Write("Daftar rekaman " + t.Nvr.Name + " CAM " + t.Channel + ": " + error);
+                    if (c.Error != error) Log.Write("Recording list " + t.Nvr.Name + " CAM " + t.Channel + ": " + error);
                     c.Error = error;
                     pausedUntil[wholeNvr ? NvrKey(t.Nvr) : t.Key] = DateTime.UtcNow.AddSeconds(pause);
                     return;

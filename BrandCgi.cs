@@ -41,9 +41,9 @@ namespace IproNvrTool
         /// <summary>Petunjuk bila port yang diisi kemungkinan bukan port HTTP (mis. 37777 = port SDK Dahua di Smart PSS). Kosong bila tidak relevan.</summary>
         public static string PortHint(string brand, int port)
         {
-            if (port == 37777 || port == 37778) return " Port " + port + " adalah port SDK Dahua (Smart PSS), bukan HTTP. Isi port HTTP perangkat (biasanya 80; lihat Network > Port di perangkat).";
-            if (port == 554) return " Port 554 adalah RTSP, bukan HTTP. Isi port HTTP perangkat (biasanya 80).";
-            if (port == 8000 && Norm(brand) == Hikvision) return " Port 8000 adalah port SDK Hikvision, bukan HTTP. Isi port HTTP (biasanya 80).";
+            if (port == 37777 || port == 37778) return " Port " + port + " is the Dahua SDK port (Smart PSS), not HTTP. Enter the device HTTP port (usually 80; see Network > Port on the device).";
+            if (port == 554) return " Port 554 is RTSP, not HTTP. Enter the device HTTP port (usually 80).";
+            if (port == 8000 && Norm(brand) == Hikvision) return " Port 8000 is the Hikvision SDK port, not HTTP. Enter the HTTP port (usually 80).";
             return "";
         }
 
@@ -52,7 +52,7 @@ namespace IproNvrTool
         {
             if (Norm(brand) == Hikvision) get("/ISAPI/System/deviceInfo");
             else if (Norm(brand) == Dahua) get("/cgi-bin/magicBox.cgi?action=getSystemInfo");
-            else throw new NotSupportedException("Login i-PRO memakai dlogin.cgi (UID).");
+            else throw new NotSupportedException("i-PRO login uses dlogin.cgi (UID).");
         }
 
         /// <summary>Kanal -> status (0 tidak terdaftar, 1 normal, 2 error koneksi). raw = respons mentah terakhir (untuk pesan galat).</summary>
@@ -115,7 +115,7 @@ namespace IproNvrTool
                     }
                 }
             }
-            else throw new NotSupportedException("Daftar kamera i-PRO memakai as_getinfo.cgi.");
+            else throw new NotSupportedException("The i-PRO camera list uses as_getinfo.cgi.");
             return d;
         }
 

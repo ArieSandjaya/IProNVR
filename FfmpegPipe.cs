@@ -13,12 +13,12 @@ namespace IproNvrTool
         public static readonly string[] Values = new string[] { "auto", "d3d11va", "dxva2", "cuda", "qsv", "none" };
         public static readonly string[] Items = new string[]
         {
-            "Otomatis (GPU bila tersedia)",
+            "Automatic (GPU if available)",
             "GPU - Direct3D 11 (NVIDIA / AMD / Intel)",
             "GPU - DXVA2",
             "GPU - NVIDIA CUDA (NVDEC)",
             "GPU - Intel Quick Sync",
-            "CPU saja (tanpa GPU)"
+            "CPU only (no GPU)"
         };
 
         public static int ToIndex(string value)
@@ -89,7 +89,7 @@ namespace IproNvrTool
             if (r.Count == 0 && hw)
             {
                 r = DecodeOnceCore(exe, codec, codec, width, data, out error, false); // GPU gagal -> CPU
-                if (r.Count > 0) { HwAccels.MarkFailed(); Log.Write("Dekode GPU gagal, beralih ke CPU (dicoba GPU lagi dalam 10 menit)."); }
+                if (r.Count > 0) { HwAccels.MarkFailed(); Log.Write("GPU decode failed, switching to CPU (GPU will be retried in 10 minutes)."); }
             }
             return r;
         }
@@ -108,7 +108,7 @@ namespace IproNvrTool
             if (r.Count == 0 && hw)
             {
                 r = DecodeOnceCore(exe, format, null, width, data, out error, false); // GPU gagal -> CPU
-                if (r.Count > 0) { HwAccels.MarkFailed(); Log.Write("Dekode GPU gagal, beralih ke CPU (dicoba GPU lagi dalam 10 menit)."); }
+                if (r.Count > 0) { HwAccels.MarkFailed(); Log.Write("GPU decode failed, switching to CPU (GPU will be retried in 10 minutes)."); }
             }
             return r;
         }
@@ -171,7 +171,7 @@ namespace IproNvrTool
                     result.Add(jpg);
                     pos = eoi + 2;
                 }
-                if (result.Count == 0) error = err.Length > 0 ? err.ToString().Trim() : "ffmpeg tidak menghasilkan gambar";
+                if (result.Count == 0) error = err.Length > 0 ? err.ToString().Trim() : "ffmpeg produced no picture";
             }
             return result;
         }
@@ -488,14 +488,14 @@ namespace IproNvrTool
         public static string TestHwAccel(string exe, string mode)
         {
             string m = HwAccels.Values[HwAccels.ToIndex(mode)];
-            if (m == "none") return "Mode 'CPU saja' dipilih - tidak ada yang diuji.";
+            if (m == "none") return "'CPU only' mode selected - nothing to test.";
             string tmp = Path.Combine(Path.GetTempPath(), "ipro_gputest_" + Guid.NewGuid().ToString("N") + ".mp4");
             try
             {
                 var mk = new StringBuilder();
                 int rc = Exec(exe, "-hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=10 -t 1 -c:v libx264 -pix_fmt yuv420p \"" + tmp + "\"", 30000, mk);
                 if (rc != 0 || !File.Exists(tmp))
-                    return "Tes dilewati: ffmpeg ini tidak bisa membuat video uji H.264 (butuh libx264). Pakai build ffmpeg 'full'/'gyan'.";
+                    return "Test skipped: this ffmpeg cannot create an H.264 test video (needs libx264). Use the 'full'/'gyan' ffmpeg build.";
 
                 var o = new StringBuilder();
                 rc = Exec(exe, "-hide_banner -loglevel verbose " + HwAccels.Args(mode, "h264") + "-i \"" + tmp + "\" -f null -", 30000, o);
@@ -511,9 +511,9 @@ namespace IproNvrTool
                     || text.IndexOf("hardware accelerated", StringComparison.OrdinalIgnoreCase) >= 0;
 
                 var sb = new StringBuilder();
-                if (failed) sb.AppendLine("GAGAL - GPU/driver tidak bisa dipakai dengan mode '" + m + "'. Coba mode lain, perbarui driver GPU, atau pilih CPU saja. (Saat live, aplikasi otomatis kembali ke CPU bila GPU gagal.)");
-                else if (used) sb.AppendLine("BERHASIL - dekode H.264 memakai GPU (mode '" + m + "').");
-                else sb.AppendLine("ffmpeg berjalan, tetapi tidak ada bukti GPU dipakai (kemungkinan kembali ke CPU).");
+                if (failed) sb.AppendLine("FAILED - the GPU/driver cannot be used with mode '" + m + "'. Try another mode, update the GPU driver, or choose CPU only. (During live view the application automatically falls back to CPU if the GPU fails.)");
+                else if (used) sb.AppendLine("SUCCESS - H.264 decoding uses the GPU (mode '" + m + "').");
+                else sb.AppendLine("ffmpeg ran, but there is no evidence the GPU was used (probably fell back to CPU).");
                 int shown = 0;
                 foreach (string line in text.Split('\n'))
                 {
@@ -529,7 +529,7 @@ namespace IproNvrTool
             }
             catch (Exception ex)
             {
-                return "Tes gagal dijalankan: " + ex.Message;
+                return "The test could not be run: " + ex.Message;
             }
             finally
             {

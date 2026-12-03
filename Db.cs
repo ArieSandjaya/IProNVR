@@ -759,9 +759,9 @@ VALUES (@id, @idx, @nvr, @ch, @name)";
         {
             switch (status)
             {
-                case 0: return "Tidak terdaftar";
-                case 1: return "Terdaftar & normal";
-                case 2: return "Terdaftar & error koneksi";
+                case 0: return "Not registered";
+                case 1: return "Registered & normal";
+                case 2: return "Registered & connection error";
                 default: return "Status " + status;
             }
         }
@@ -774,7 +774,7 @@ VALUES (@id, @idx, @nvr, @ch, @name)";
                 if (s.Status == 1) ok++;
                 else if (s.Status == 2) err++;
             }
-            return (ok + err) + " kamera terdaftar (" + ok + " normal, " + err + " error koneksi) dari " + cams.Count + " slot";
+            return (ok + err) + " cameras registered (" + ok + " normal, " + err + " connection errors) of " + cams.Count + " slots";
         }
 
         /// <summary>Simpan daftar kamera dari as_getinfo.cgi?FILE=2 beserta respons mentahnya.
