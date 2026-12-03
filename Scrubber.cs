@@ -119,7 +119,7 @@ namespace IproNvrTool
         class Lay
         {
             public int Tw;                  // lebar area garis waktu (kiri kolom Export)
-            public Rectangle Sel, SelDlg, One, Speed, Prev, Rev, Shuttle, Play, Next, SkipB, SeqB, SeqF, SkipF, Span, SpanMinus, SpanPlus;
+            public Rectangle Sel, SelDlg, One, Speed, Prev, Rev, Shuttle, Pause, Play, Next, SkipB, SeqB, SeqF, SkipF, Span, SpanMinus, SpanPlus;
             public Rectangle SpeedMinus, SpeedPlus, Track1, Track2, Legend, Export, Quick;
             public int Div;                 // garis pemisah di antara tombol urutan
         }
@@ -505,7 +505,7 @@ namespace IproNvrTool
                 spanW = level == 0 ? Asm.S(130) : level < 3 ? Asm.S(96) : level == 3 ? Asm.S(52) : 0;
                 skip = level < 3;
                 leftPart = Asm.S(30) + Asm.S(4) + (spdW > 0 ? spdW + Asm.S(6) : 0) + Asm.S(26) + Asm.S(30);
-                int rightPart = Asm.S(30) + Asm.S(26) + Asm.S(8) + 2 * Asm.S(26) + Asm.S(8) + (skip ? 2 * Asm.S(26) : 0);
+                int rightPart = Asm.S(30) + Asm.S(30) + Asm.S(26) + Asm.S(8) + 2 * Asm.S(26) + Asm.S(8) + (skip ? 2 * Asm.S(26) : 0);
                 group = leftPart + shW + rightPart;
                 if (leftEnd + group + Asm.S(8) + spanW + Asm.S(8) <= l.Tw) break;
             }
@@ -518,6 +518,7 @@ namespace IproNvrTool
             l.Prev = take(Asm.S(26));
             l.Rev = take(Asm.S(30));
             l.Shuttle = take(shW);
+            l.Pause = take(Asm.S(30));
             l.Play = take(Asm.S(30));
             l.Next = take(Asm.S(26)); x += Asm.S(8);
             if (skip) l.SkipB = take(Asm.S(26));
@@ -600,11 +601,12 @@ namespace IproNvrTool
             add("spdminus", l.SpeedMinus, "Slower", true, delegate { StepSpeed(-1); });
             add("spdplus", l.SpeedPlus, "Faster", true, delegate { StepSpeed(1); });
             add("prevf", l.Prev, "Previous image", playing, delegate { Send(PbCommand.PrevFrame); });
-            add("rev", l.Rev, revPause ? "Pause" : "Play backward", playing, delegate { Send(revPause ? PbCommand.Pause : PbCommand.Reverse); });
-            add("play", l.Play, playPause ? "Pause" : "Play forward", true, delegate
+            add("rev", l.Rev, "Play backward", playing, delegate { Send(PbCommand.Reverse); });
+            add("pausebtn", l.Pause, "Pause", playing, delegate { Send(PbCommand.Pause); });
+            add("play", l.Play, "Play forward", true, delegate
             {
                 if (!playing) JumpTo(Center);           // belum memutar: mulai dari waktu pada penanda
-                else Send(playPause ? PbCommand.Pause : PbCommand.Play);
+                else Send(PbCommand.Play);
             });
             add("nextf", l.Next, "Next image", playing, delegate { Send(PbCommand.NextFrame); });
             add("skipb", l.SkipB, "Back " + skipText + " (right-click to change)", playing, delegate { Send(PbCommand.SkipBack); });
@@ -1137,12 +1139,13 @@ namespace IproNvrTool
                         Triangle(g, b, cx - 1 * u, cy, 8 * u, 10 * u, false);
                         break;
                     case "rev":
-                        if (playing && (mode == "BPLAY" || mode == "REW")) PauseGlyph(g, b, cx, cy, u);
-                        else Triangle(g, b, cx - 7 * u, cy, 12 * u, 14 * u, true);
+                        using (var ab = new SolidBrush(playing && (mode == "BPLAY" || mode == "REW") ? Asm.Accent : fg)) Triangle(g, ab, cx - 7 * u, cy, 12 * u, 14 * u, true);
+                        break;
+                    case "pausebtn":
+                        using (var ab = new SolidBrush(mode == "PAUSE" ? Asm.Accent : fg)) PauseGlyph(g, ab, cx, cy, u);
                         break;
                     case "play":
-                        if (playing && (mode == "PLAY" || mode == "FF")) PauseGlyph(g, b, cx, cy, u);
-                        else Triangle(g, b, cx - 5 * u, cy, 12 * u, 14 * u, false);
+                        using (var ab = new SolidBrush(playing && (mode == "PLAY" || mode == "FF") ? Asm.Accent : fg)) Triangle(g, ab, cx - 5 * u, cy, 12 * u, 14 * u, false);
                         break;
                     case "skipb":
                         Triangle(g, b, cx - 8 * u, cy, 8 * u, 10 * u, true); Triangle(g, b, cx, cy, 8 * u, 10 * u, true);
