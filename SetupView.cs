@@ -979,7 +979,7 @@ namespace IproNvrTool
         {
             DialogResult r = MessageBox.Show(
                 "Include the NVR/camera passwords in the export file?\n\nYes = encrypted with the passphrase you enter (needed when importing).\n" +
-                "Tidak = password dikosongkan; setelah import isi ulang password NVR.",
+                "No = passwords are cleared; enter the NVR passwords again after the import.",
                 "Export database", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (r == DialogResult.Cancel) return;
             string pass = null;
@@ -1047,7 +1047,7 @@ namespace IproNvrTool
                 IproNvrTool.Events.Clear(IproNvrTool.Events.Net);
             });
             p.Button("Reload NVR/camera list", "Reload from database", delegate { Dir.Reload(); });
-            p.Button("Logout semua sesi NVR", "Logout UID", delegate
+            p.Button("Log out all NVR sessions", "Log out UID", delegate
             {
                 System.Threading.Tasks.Task.Run(delegate { Pool.LogoutAll(); Sessions.LogoutAll(); });
             });

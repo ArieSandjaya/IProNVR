@@ -400,7 +400,7 @@ namespace IproNvrTool
                     if (_frames >= 3) break; // was displayed then dropped: do not switch source, show "disconnected"
                     if (i + 1 < list.Count)
                     {
-                        Log.Write("CAM " + Cam + ": sumber '" + src.Label + "' produced no picture, trying the next one: '" + list[i + 1].Label + "'.");
+                        Log.Write("CAM " + Cam + ": source '" + src.Label + "' produced no picture, trying the next one: '" + list[i + 1].Label + "'.");
                         if (!src.Rtsp)
                         {
                             SendStop();
@@ -593,7 +593,7 @@ namespace IproNvrTool
                     {
                         parts++;
                         if (parts == 1)
-                            Log.Write("CAM " + Cam + ": bagian pertama " + part.H("Content-Type") + ", " + part.Body.Length + " bytes, start: " + Hex(part.Body));
+                            Log.Write("CAM " + Cam + ": first part " + part.H("Content-Type") + ", " + part.Body.Length + " bytes, start: " + Hex(part.Body));
                         dep.Feed(part.Body, part.Body.Length);
                         if (RtpDepacketizer.Marker(part.Body)) ff.Input.Flush();
                     }
@@ -673,7 +673,7 @@ namespace IproNvrTool
             if (el < 15000) return;
             if (_decodeWidth == 0 || _decodeWidth >= 960)
                 Log.Write("CAM " + Cam + " [" + (_srcLabel ?? "") + (_forceSoftware ? ", CPU" : ", GPU:" + AppSettings.Current.HwAccel) + "] 15 s: ffmpeg " + (_prod * 1000 / el)
-                    + " fps, tampil " + ((_prod - _dropBusy - _dropGap) * 1000 / el) + " fps (buang: UI sibuk " + _dropBusy + ", batas fps " + _dropGap + ")");
+                    + " fps, shown " + ((_prod - _dropBusy - _dropGap) * 1000 / el) + " fps (dropped: UI busy " + _dropBusy + ", fps limit " + _dropGap + ")");
             _prod = 0; _dropBusy = 0; _dropGap = 0; _diagTick = Environment.TickCount;
         }
 

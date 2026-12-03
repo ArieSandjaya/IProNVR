@@ -302,7 +302,7 @@ namespace IproNvrTool
             }
             r.Enabled = m != FishMode.Off;
             if (m != FishMode.Off) { r.Mode = (int)m; if (m != FishMode.Dual) r.CamStream = false; }   // panorama ganda boleh dipakai pada stream 2x2 dari kamera
-            try { Fisheye.Save(r); } catch (Exception ex) { Log.Write("Fisheye simpan: " + ex.Message); }
+            try { Fisheye.Save(r); } catch (Exception ex) { Log.Write("Fisheye save: " + ex.Message); }
             RequestFishReload();
         }
 

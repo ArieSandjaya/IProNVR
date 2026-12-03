@@ -387,8 +387,12 @@ namespace IproNvrTool
                     catch (Exception ex)
                     {
                         last = ex;
-                        // 503 = NVR sedang sibuk / batas sesi: tunggu sebentar lalu coba lagi
-                        if (ex.Message.IndexOf("(503)", StringComparison.Ordinal) < 0 || disposed || mode == "STOP") break;
+                        // 503 = NVR busy / session limit, or a transient network error (timeout, reset): wait a moment and retry
+                        string em = ex.Message;
+                        bool transient = em.IndexOf("(503)", StringComparison.Ordinal) >= 0 || em.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0
+                            || em.IndexOf("reset", StringComparison.OrdinalIgnoreCase) >= 0 || em.IndexOf("closed", StringComparison.OrdinalIgnoreCase) >= 0
+                            || em.IndexOf("Unable to read", StringComparison.OrdinalIgnoreCase) >= 0;
+                        if (!transient || disposed || mode == "STOP") break;
                         System.Threading.Thread.Sleep(600 * (attempt + 1));
                     }
                 }

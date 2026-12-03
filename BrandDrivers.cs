@@ -474,7 +474,7 @@ namespace IproNvrTool
                 var js = new System.Web.Script.Serialization.JavaScriptSerializer();
                 string r1 = Post(ep, "/RPC2_Login", "{\"method\":\"global.login\",\"params\":{\"userName\":\"" + ep.Username.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\",\"password\":\"\",\"clientType\":\"Web3.0\"},\"id\":1}", "application/json", 15000);
                 var d1 = js.DeserializeObject(r1) as Dictionary<string, object>;
-                if (d1 == null || !d1.ContainsKey("session")) { err = "RPC2: tanpa sesi"; return null; }
+                if (d1 == null || !d1.ContainsKey("session")) { err = "RPC2: no session"; return null; }
                 string sid = Convert.ToString(d1["session"]);
                 var pr = d1.ContainsKey("params") ? d1["params"] as Dictionary<string, object> : null;
                 string realm = pr != null && pr.ContainsKey("realm") ? Convert.ToString(pr["realm"]) : "";
