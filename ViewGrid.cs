@@ -489,7 +489,7 @@ namespace IproNvrTool
         {
             int mode = AppSettings.Current.InfoMode;
             if (mode == 1) lblName.Text = " " + Dir.CamName(NvrId, Channel);
-            else lblName.Text = " " + TitleText() + (StatusText.Length > 0 ? "  -  " + StatusText : "") + (d3dRelay ? "  [Relay]" : "");
+            else lblName.Text = " " + TitleText() + (StatusText.Length > 0 ? "  -  " + StatusText : "") + (d3dRelay ? "  [Relay]" : "") + RelayOffText();
             lblName.Visible = mode != 2 && HasCamera;
             RefreshRec();
             hoverTimer.Enabled = HasCamera && !IsDisposed;
@@ -901,6 +901,13 @@ namespace IproNvrTool
         /// <summary>Coba tampilkan kamera lewat dekode GPU + Direct3D. False bila tidak tersedia (dipakai dekoder lama).
         /// Fisheye yang butuh dewarp di aplikasi: frame didekode GPU lalu diambil (Snapshot), di-dewarp, dan ditampilkan di PictureBox.</summary>
         bool d3dRelay;
+
+        /// <summary>Shown when "Live via relay" is ticked but the relay is not usable, so the reason is visible on the tile.</summary>
+        string RelayOffText()
+        {
+            if (Playback || !AppSettings.Current.UseRelay || ServerRelay.Ready || !HasCamera) return "";
+            return "  [Relay off: " + ServerRelay.Status + "]";
+        }
 
         bool ShowLiveD3d(NvrRecord nvr, int channel, bool useSub)
         {
