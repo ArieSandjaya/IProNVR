@@ -316,6 +316,12 @@ namespace IproNvrTool
                 System.Threading.Tasks.Task.Run(delegate { string r = ServerLink.TestAndSync(); return r; })
                     .ContinueWith(t => Ui.Post(this, delegate { MessageBox.Show(t.IsFaulted ? t.Exception.GetBaseException().Message : t.Result, "Configuration server"); }));
             });
+            p.Button("Test relay", "Test relay (MediaMTX)", delegate
+            {
+                p.Apply();
+                System.Threading.Tasks.Task.Run(delegate { return ServerRelay.Diagnose(); })
+                    .ContinueWith(t => Ui.Post(this, delegate { MessageBox.Show(t.IsFaulted ? t.Exception.GetBaseException().Message : t.Result, "Relay server"); }));
+            });
             p.Check("Hikvision playback: time is sent as UTC (off = NVR local time)", s.HikPlaybackUtc, delegate(bool v) { s.HikPlaybackUtc = v; },
                 "Enable if the Hikvision recordings shown are shifted by the time zone difference (e.g. 7 hours).");
             p.Check("Playback Dahua lewat RTSP (matikan = lewat HTTP)", s.DahuaPlaybackRtsp, delegate(bool v) { s.DahuaPlaybackRtsp = v; },

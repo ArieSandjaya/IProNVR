@@ -93,6 +93,31 @@ namespace IproNvrTool
             catch { return false; }
         }
 
+        /// <summary>Full diagnosis for the Setup "Test relay" button: fetches the relay info now, then checks that the relay port can be reached from this PC.</summary>
+        public static string Diagnose()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("Option 'Live via relay server' is " + (AppSettings.Current.UseRelay ? "ON" : "OFF (tick it in Setup > Default screen > Decode & stream)") + ".");
+            if (!ServerLink.Enabled) { sb.AppendLine("Server mode is not active: tick 'Use server' and fill in 'Server address' (Setup > System)."); return sb.ToString(); }
+            ServerLink.RefreshRelayNow();
+            sb.AppendLine("Server answer: " + Status);
+            if (!ready) return sb.ToString();
+            string h; int p;
+            Endpoint(out h, out p);
+            sb.AppendLine("Relay address used: " + h + ":" + p);
+            try
+            {
+                using (var c = new System.Net.Sockets.TcpClient())
+                {
+                    var ar = c.BeginConnect(h, p, null, null);
+                    if (ar.AsyncWaitHandle.WaitOne(3000) && c.Connected) { c.EndConnect(ar); sb.AppendLine("Port reachable from this PC: yes. Live will use the relay after the streams are reopened."); }
+                    else sb.AppendLine("Port reachable from this PC: NO. Fill in 'MediaMTX relay address' with an address this PC can reach, or open the port in the firewall.");
+                }
+            }
+            catch (Exception ex) { sb.AppendLine("Port reachable from this PC: NO (" + ex.Message + ")."); }
+            return sb.ToString();
+        }
+
         public static string PathName(string nvrHost, int nvrPort, int channel, bool main)
         {
             return "n" + System.Text.RegularExpressions.Regex.Replace((nvrHost ?? "").Trim().ToLowerInvariant(), "[^a-z0-9]", "-") + "-" + nvrPort + "-" + channel + (main ? "_m" : "_s");
