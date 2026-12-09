@@ -58,7 +58,8 @@ namespace IproNvrTool
         public readonly int Number;
         readonly ViewGrid grid = new ViewGrid();
         readonly FunctionPanel fp = new FunctionPanel();
-        readonly CollapseHandle handle = new CollapseHandle(false);
+        readonly Panel leftCell = new Panel();                     // di atas panel kiri: tombol tutup/buka panel
+        AsmButton btnCollapse;
         readonly Panel toolbar = new Panel();
         readonly FlowLayoutPanel flow = new FlowLayoutPanel();
         readonly Label lblInfo = new Label();
@@ -138,6 +139,17 @@ namespace IproNvrTool
             flow.Controls.Add(lblSeq);
             flow.Controls.Add(lblInfo);
             toolbar.Controls.Add(flow);
+            leftCell.Dock = DockStyle.Left;
+            leftCell.Tag = "nostyle";
+            leftCell.BackColor = Asm.Panel;
+            leftCell.Paint += delegate(object o, PaintEventArgs e)
+            {
+                using (var p = new Pen(Asm.Border)) e.Graphics.DrawLine(p, leftCell.Width - 1, 0, leftCell.Width - 1, leftCell.Height);
+            };
+            btnCollapse = new AsmButton(AsmIcon.ChevronLeft, "Show or hide the side panel", delegate { SetPanelVisible(!fp.Visible); });
+            leftCell.Controls.Add(btnCollapse);
+            leftCell.Resize += delegate { btnCollapse.Location = new Point(Math.Max(0, leftCell.Width - btnCollapse.Width - Asm.S(6)), Asm.S(3)); };
+            toolbar.Controls.Add(leftCell);
 
             runner = new SeqRunner(delegate(GroupRec g) { ApplyGroup(g); lblInfo.Text = "Sequence " + runner.Name + " : " + g.Name; });
 
@@ -175,8 +187,7 @@ namespace IproNvrTool
                 if (c && !fp.IsOpen("dev")) fp.Open("dev");
             };
             fp.Dock = DockStyle.Left;
-            handle.Dock = DockStyle.Left;
-            handle.Click += delegate { fp.Visible = !fp.Visible; handle.Collapsed = !fp.Visible; handle.Invalidate(); };
+            SetPanelVisible(true);
 
             pbc = new PlaybackController(grid, this);
             pbc.Info += delegate(string t) { lblInfo.Text = t; };
@@ -192,7 +203,7 @@ namespace IproNvrTool
             {
                 CamRef rc = grid.Selected != null ? qpp.CameraSource() : null;
                 if (rc == null) { MessageBox.Show("Select the picture area that contains the camera first."); return; }
-                if (!fp.Visible) { fp.Visible = true; handle.Collapsed = false; handle.Invalidate(); }
+                SetPanelVisible(true);
                 fp.Open("dl");
                 if (!dlp.SetRange(ra, rb) && !dlp.Busy) MessageBox.Show("The selected range is empty or too close to the present.", "Export");
             };
@@ -206,13 +217,22 @@ namespace IproNvrTool
             center.Dock = DockStyle.Fill;
             center.Controls.Add(grid);
             center.Controls.Add(scrub);
-            center.Controls.Add(toolbar);
             Controls.Add(center);
-            Controls.Add(handle);
             Controls.Add(fp);
+            Controls.Add(toolbar);           // ditambah terakhir: selebar jendela, di atas panel kiri
 
             grid.SetLayout(ScreenLayout.ById(AppSettings.Current.LiveLayout));
             grid.StateName = "live" + Number;
+        }
+
+        /// <summary>Tampilkan / sembunyikan panel kiri; tombol di toolbar tetap ada (seperti Operation window).</summary>
+        void SetPanelVisible(bool visible)
+        {
+            fp.Visible = visible;
+            btnCollapse.Icon = visible ? AsmIcon.ChevronLeft : AsmIcon.ChevronRight;
+            btnCollapse.Invalidate();
+            leftCell.Width = visible ? fp.Width : Asm.S(46);
+            leftCell.Invalidate();
         }
 
         /// <summary>Playback di tampilan ini juga (kamera tidak pindah ke Operation window).</summary>
@@ -264,7 +284,7 @@ namespace IproNvrTool
             if (r == null) return;
             DateTime at = DateTime.Now;
             if (pbc.Active) { DateTime? t = pbc.ShownLocal(); if (t.HasValue) at = t.Value; }
-            if (!fp.Visible) { fp.Visible = true; handle.Collapsed = false; handle.Invalidate(); }
+            if (!fp.Visible) SetPanelVisible(true);
             fp.Open("dl");
             dlp.Quick(r, at, !pbc.Active);
         }
