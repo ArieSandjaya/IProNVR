@@ -550,6 +550,13 @@ namespace IproNvrServer
                     if (rq.HttpMethod == "POST")
                     {
                         if (!IsAdmin(s)) { Err(rs, 403, "Admins only."); return; }
+                        if (rq.QueryString["restart"] == "1")
+                        {
+                            string rst = relay.Restart();
+                            Audit.Add(s.User["name"] + "", ip, "relay restart", rst);
+                            Json(rs, 200, new Dictionary<string, object> { { "ok", relay.Running }, { "enabled", relay.Running }, { "status", rst } });
+                            return;
+                        }
                         relay.Resync();
                         Audit.Add(s.User["name"] + "", ip, "relay resync", "");
                         Json(rs, 200, new Dictionary<string, object> { { "ok", true } });

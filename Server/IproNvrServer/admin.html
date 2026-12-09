@@ -408,8 +408,11 @@ function settingsPage(){
   api('GET','/api/relay').then(function(r){var e=document.getElementById('rly');if(!e)return;
     e.innerHTML='<span class="badge '+(r.enabled?'ok':'warn')+'">'+(r.enabled?'Active':'Disabled')+'</span> '+esc(r.status||'')
       +(r.enabled?'<br><small>Clients read through rtsp://SERVER:'+r.port+'/... with a read-only login (created automatically and shared with signed-in clients).</small>':'')
-      +(me.is_admin==1&&r.enabled?' <button class="btn sm" id="rls">Resync</button>':'');
+      +(me.is_admin==1&&r.enabled?' <button class="btn sm" id="rls">Resync</button>':'')
+      +(me.is_admin==1?' <button class="btn sm" id="rlr">Restart MediaMTX</button>':'');
     var b=document.getElementById('rls');if(b)b.onclick=function(){api('POST','/api/relay').then(function(){e.textContent='Resync scheduled...'})}
+    var rr=document.getElementById('rlr');if(rr)rr.onclick=function(){if(!confirm('Restart MediaMTX? Live streams through the relay are interrupted for a few seconds.'))return;rr.disabled=true;e.textContent='Restarting MediaMTX...';
+      api('POST','/api/relay?restart=1').then(function(x){e.innerHTML='<span class="badge '+(x.ok?'ok':'warn')+'">'+(x.ok?'Active':'Disabled')+'</span> '+esc(x.status||'')}).catch(function(er){e.textContent='Restart failed: '+er.message})}
   }).catch(function(){var e=document.getElementById('rly');if(e)e.textContent='Relay status unavailable.'});
   return w}
 function home(){

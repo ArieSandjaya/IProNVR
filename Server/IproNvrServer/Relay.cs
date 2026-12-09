@@ -18,7 +18,7 @@ namespace IproNvrServer
     public class MediaMtxRelay
     {
         readonly Store store;
-        readonly ServerConfig cfg;
+        ServerConfig cfg;
         Process proc;
         Thread worker;
         volatile bool stop;
@@ -356,6 +356,31 @@ namespace IproNvrServer
         }
 
         public void Resync() { lastVersion = -1; }
+
+        readonly object restartLock = new object();
+
+        /// <summary>Stops MediaMTX (and the worker), re-reads server.json, then starts it again. Returns the resulting status text.
+        /// Also works when the relay never started (e.g. mediamtx.exe was missing and has been added since).</summary>
+        public string Restart()
+        {
+            lock (restartLock)
+            {
+                Log.Write("Relay: restart requested.");
+                stop = true;
+                try { if (proc != null && !proc.HasExited) proc.Kill(); } catch { }
+                Thread w = worker;
+                if (w != null && w.IsAlive && !w.Join(8000)) { stop = false; return "Relay is still stopping, try again in a few seconds."; }
+                stop = false; Running = false; worker = null; proc = null;
+                lock (lk) applied.Clear();
+                lastVersion = -1;
+                try { cfg = ServerConfig.Load(); } catch (Exception ex) { Log.Write("Relay: server.json could not be read: " + ex.Message); }
+                Status = "Restarting MediaMTX...";
+                Start();
+                for (int i = 0; i < 60 && worker != null && worker.IsAlive && !Running; i++) Thread.Sleep(250);
+                Log.Write("Relay: restart finished: " + Status);
+                return Status;
+            }
+        }
 
         /// <summary>Info untuk client (user sudah login).</summary>
         /// <summary>Kondisi path di MediaMTX: nama -> [siap (1/0), jumlah pembaca, byte diterima]. Kosong bila relay tidak aktif / API tidak menjawab.</summary>
