@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace IproNvrTool
@@ -63,9 +63,10 @@ namespace IproNvrTool
         public static List<StreamSource> ForLive(NvrRecord nvr, CameraRecord cam, bool sub)
         {
             List<StreamSource> list = ForLiveDirect(nvr, cam, sub);
+            ServerRelay.Ensure();
             // relay server (MediaMTX): hanya untuk kamera yang URL-nya juga bisa disusun server (ada IP + URL/template); kamera langsung tetap sebagai cadangan
-            if (AppSettings.Current.UseRelay && ServerRelay.Ready && cam != null && nvr != null
-                && (NvrDrivers.For(nvr).BrandId != "ipro" || CameraRtspUrl(nvr, cam, !sub).Length > 0))   // XVR/DVR: server menyusun URL lewat perangkatnya
+            // (the relay path name only needs NVR host/port + channel; if the server has no such path the next source is used)
+            if (AppSettings.Current.UseRelay && ServerRelay.Ready && cam != null && nvr != null)
             {
                 string ru = ServerRelay.Url(nvr, cam.Channel, !sub);
                 if (!string.IsNullOrEmpty(ru))
@@ -148,6 +149,7 @@ namespace IproNvrTool
                 if (url.Contains("{")) url = Rtsp.Build(url, cu, cp, cam.IpAddress); // URL tersimpan memakai {user} {pass} {ip}
                 if (url.Length == 0) url = Rtsp.Build(nvr.RtspTemplate, cu, cp, cam.IpAddress);
             }
+            ServerRelay.Ensure();
             if (url.Length > 0)
             {
                 // relay server (MediaMTX) lebih dulu bila aktif; kamera langsung tetap cadangan

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data.SQLite;
 using System.Globalization;
@@ -44,6 +44,14 @@ namespace IproNvrTool
         static void RefreshRelay(string tok)
         {
             ServerRelay.Refresh(delegate(string path) { return Call("GET", path, null, tok, 5000); });
+        }
+
+        /// <summary>Fetch the relay info right now (ignores the 30 s throttle). Used when the relay option is turned on or a live stream needs it.</summary>
+        public static void RefreshRelayNow()
+        {
+            if (!Enabled) { ServerRelay.Status = "server mode is not active (Server address / Use server)"; return; }
+            string tok = SyncToken();
+            ServerRelay.Refresh(delegate(string path) { return Call("GET", path, null, tok, 5000); }, true);
         }
 
         // ---------- HTTP ----------

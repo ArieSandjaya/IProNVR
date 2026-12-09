@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -859,7 +859,7 @@ namespace IproNvrTool
             p.Num("Wall Direct3D: batas stream", 1, 96, s.D3dMaxStreams, delegate(int v) { s.D3dMaxStreams = v; }, "Raise gradually (4, 16, 32, ...) while watching the GPU/CPU load. Streams above the limit are not opened.");
             p.Num("Wall Direct3D: fps", 5, 30, s.D3dFps, delegate(int v) { s.D3dFps = v; }, "Frames per second drawn in each tile.");
             p.Combo("GPU mosaic", new string[] { "auto", "nvidia", "intel" }, s.MosaicGpu, delegate(string v) { s.MosaicGpu = v; }, "Used by the 'GPU mosaic' menu: auto = try NVIDIA then Intel Quick Sync. On a laptop/PC with two GPUs, choose the GPU the wall monitor is connected to.");
-            p.Check("Live via relay server (MediaMTX)", s.UseRelay, delegate(bool v) { s.UseRelay = v; }, "Status: " + ServerRelay.Status + ". The server pulls each camera once and shares it with all clients (the camera/NVR is not loaded by duplicate connections). This does not reduce the decode load on this PC. If the relay is unavailable, the camera is opened directly. Takes effect after the stream is reopened.");
+            p.Check("Live via relay server (MediaMTX)", s.UseRelay, delegate(bool v) { s.UseRelay = v; if (v) System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { ServerLink.RefreshRelayNow(); } catch { } }); }, "Status: " + ServerRelay.Status + ". The server pulls each camera once and shares it with all clients (the camera/NVR is not loaded by duplicate connections). This does not reduce the decode load on this PC. If the relay is unavailable, the camera is opened directly. Takes effect after the stream is reopened.");
             p.Text("MediaMTX relay address (optional)", s.RelayAddress, delegate(string v) { s.RelayAddress = v.Trim(); }, "Empty = follow the server (host from 'Server address' + port from the server). Fill in if MediaMTX runs on another machine, e.g. 192.168.1.20 or 192.168.1.20:8554. The read-only login is still taken from the server.");
             p.Check("BMP frames for RTSP live (experimental, off by default)", s.UseBmpFrames, delegate(bool v) { s.UseBmpFrames = v; }, "Reduces CPU: ffmpeg does not encode JPEG and the application does not decode JPEG (slightly more pipe/RAM use). Turn off if the picture is corrupted. Takes effect after the stream is reopened.");
             p.Num("Small area fps limit (0 = automatic)", 0, 30, s.WallFps, delegate(int v) { s.WallFps = v; },

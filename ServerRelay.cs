@@ -18,10 +18,13 @@ namespace IproNvrTool
         public static string Status = "not checked yet";
 
         /// <summary>Dipanggil ServerLink setelah sinkron (dibatasi sekali per 30 dtk).</summary>
-        public static void Refresh(Func<string, object> get)
+        public static void Refresh(Func<string, object> get) { Refresh(get, false); }
+
+        public static void Refresh(Func<string, object> get, bool force)
         {
-            if (unchecked(Environment.TickCount - lastTick) < 30000 && lastTick != 0) return;
+            if (!force && unchecked(Environment.TickCount - lastTick) < 30000 && lastTick != 0) return;
             lastTick = Environment.TickCount;
+            bool was = ready;
             try
             {
                 var d = get("/api/relay") as Dictionary<string, object>;
@@ -39,6 +42,24 @@ namespace IproNvrTool
                 Status = ready ? "relay active (" + h + ":" + p + ", " + Convert.ToString(d["paths"]) + " paths)" : "relay info incomplete";
             }
             catch (Exception ex) { ready = false; Status = "failed: " + ex.Message; }
+            if (ready != was)
+            {
+                Log.Write("Relay " + (ready ? "became available" : "became unavailable") + ": " + Status);
+                // streams that were opened directly while the relay was unknown are reopened so they pick up the relay
+                if (ready && AppSettings.Current.UseRelay) { try { Db.RaiseChanged(); } catch { } }
+            }
+        }
+
+        static int lazyTick;
+        static volatile bool lazyBusy;
+
+        /// <summary>Called when a live stream is planned: if the relay is wanted but its info is not loaded yet, fetch it in the background (once per 10 s).</summary>
+        public static void Ensure()
+        {
+            if (ready || lazyBusy || !AppSettings.Current.UseRelay || !ServerLink.Enabled) return;
+            if (lazyTick != 0 && unchecked(Environment.TickCount - lazyTick) < 10000) return;
+            lazyTick = Environment.TickCount; lazyBusy = true;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { ServerLink.RefreshRelayNow(); } catch { } finally { lazyBusy = false; } });
         }
 
         /// <summary>Alamat relay yang dipakai: isian di Setup (host / host:port / rtsp://host:port) > RelayHost dari server > host server.</summary>
