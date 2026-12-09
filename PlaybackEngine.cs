@@ -37,7 +37,13 @@ namespace IproNvrTool
         public void SpeedUp() { if (speedIdx < Speeds.Length - 1) speedIdx++; }
         public void SpeedDown() { if (speedIdx > 0) speedIdx--; }
         public void SpeedReset() { speedIdx = 2; }
-        public void SetSpeed(double v) { int i = Array.IndexOf(Speeds, v); if (i >= 0) speedIdx = i; }
+        public void SetSpeed(double v)
+        {
+            // nearest supported speed (a slider/menu value that is not exactly in the list used to be ignored)
+            int best = 2;
+            for (int i = 0; i < Speeds.Length; i++) if (Math.Abs(Speeds[i] - v) < Math.Abs(Speeds[best] - v)) best = i;
+            speedIdx = best;
+        }
         DateTime? _shownUtc;
         /// <summary>Waktu rekaman pada gambar yang sedang tampil (CurUtc = posisi data yang sudah diambil dari NVR, bisa mendahului beberapa detik).</summary>
         public virtual DateTime? ShownUtc { get { lock (curLock) return _shownUtc ?? _curUtc; } }
@@ -594,9 +600,10 @@ namespace IproNvrTool
                         span = gp.Dur * 1000.0 / Speed;
                         if (pending > 2) span /= 1 + 0.25 * (pending - 2);   // buffer menumpuk: kejar pelan-pelan, bukan loncat
                     }
+                    if (double.IsNaN(span) || double.IsInfinity(span) || span < 1) span = 1;   // guard: bad duration/speed must never produce a zero or infinite step
                     double gap = span / g.Count;
                     int step = 1;
-                    if (gap < 30) { step = (int)Math.Ceiling(30.0 / gap); gap = span / Math.Ceiling((double)g.Count / step); }
+                    if (gap < 30) { step = (int)Math.Min(g.Count, Math.Max(1, Math.Ceiling(30.0 / Math.Max(gap, 0.001)))); gap = span / Math.Ceiling((double)g.Count / step); }
                     var sw = System.Diagnostics.Stopwatch.StartNew();
                     int shown = 0;
                     for (int k = 0; k < g.Count && !disposed && mode != "STOP" && gp.Gen == playGen; k += step)
