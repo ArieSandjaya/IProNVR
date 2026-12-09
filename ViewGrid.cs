@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -489,7 +489,7 @@ namespace IproNvrTool
         {
             int mode = AppSettings.Current.InfoMode;
             if (mode == 1) lblName.Text = " " + Dir.CamName(NvrId, Channel);
-            else lblName.Text = " " + TitleText() + (StatusText.Length > 0 ? "  -  " + StatusText : "");
+            else lblName.Text = " " + TitleText() + (StatusText.Length > 0 ? "  -  " + StatusText : "") + (d3dRelay ? "  [Relay]" : "");
             lblName.Visible = mode != 2 && HasCamera;
             RefreshRec();
             hoverTimer.Enabled = HasCamera && !IsDisposed;
@@ -900,6 +900,8 @@ namespace IproNvrTool
 
         /// <summary>Coba tampilkan kamera lewat dekode GPU + Direct3D. False bila tidak tersedia (dipakai dekoder lama).
         /// Fisheye yang butuh dewarp di aplikasi: frame didekode GPU lalu diambil (Snapshot), di-dewarp, dan ditampilkan di PictureBox.</summary>
+        bool d3dRelay;
+
         bool ShowLiveD3d(NvrRecord nvr, int channel, bool useSub)
         {
             bool fishOn = Fish != null && Fish.Enabled && FMode != FishMode.Off;
@@ -924,6 +926,8 @@ namespace IproNvrTool
             }
             Control c = D3dWall.CreateCell(TitleText(), url, murl);
             if (c == null) return false;
+            d3dRelay = ServerRelay.IsRelayUrl(url);
+            Log.Write("CAM " + channel + " (GPU): source " + (d3dRelay ? "Relay" : "direct") + " " + StreamSource.MaskUrl(url));
             d3d = c;
             d3dMain = false;
             if (murl != null) { ScheduleAdapt(); if (!adaptHooked) { adaptHooked = true; SizeChanged += delegate { ScheduleAdapt(); }; } }

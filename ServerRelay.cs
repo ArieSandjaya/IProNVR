@@ -79,6 +79,20 @@ namespace IproNvrTool
             catch { }
         }
 
+        /// <summary>True when the URL points to the relay (same host:port as the relay endpoint, path "/n...").</summary>
+        public static bool IsRelayUrl(string url)
+        {
+            if (!ready || string.IsNullOrEmpty(url)) return false;
+            try
+            {
+                string h; int p;
+                Endpoint(out h, out p);
+                var u = new Uri(url);
+                return string.Equals(u.Host, h, StringComparison.OrdinalIgnoreCase) && u.Port == p && u.AbsolutePath.StartsWith("/n", StringComparison.Ordinal);
+            }
+            catch { return false; }
+        }
+
         public static string PathName(string nvrHost, int nvrPort, int channel, bool main)
         {
             return "n" + System.Text.RegularExpressions.Regex.Replace((nvrHost ?? "").Trim().ToLowerInvariant(), "[^a-z0-9]", "-") + "-" + nvrPort + "-" + channel + (main ? "_m" : "_s");
