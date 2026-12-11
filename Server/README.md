@@ -58,24 +58,21 @@ Password NVR/kamera disimpan terenkripsi AES-256 (kunci `data\server.key`, **iku
 
 ## ASM300 proxy
 
-The server can stand in front of one or more i-PRO / Panasonic NVRs so that ASM300 connects to the server instead
-of the NVR (HTTPS control channel, TLS terminated here and re-opened to the real NVR). It is off until routes are added
-to `server.json`:
+The server can stand in front of the i-PRO / Panasonic NVRs that are already registered in it, so that ASM300
+connects to the server instead of the NVR (HTTPS control channel: TLS is terminated here and re-opened to the real
+NVR). No second NVR list is needed:
 
-```json
-"AsmProxy": [
-  { "Name": "NX510 lobby", "Listen": "192.168.8.50:443", "Nvr": "192.168.8.240:443" },
-  { "Name": "NX510 gudang", "Listen": "192.168.8.51:443", "Nvr": "192.168.9.10:443" }
-],
-"AsmProxyLog": false,
-"AsmProxyLogMaxMb": 200
-```
+1. Add an **IP alias** on this server for every NVR you want to proxy (network adapter > IPv4 > Advanced), because
+   ASM300 connects by IP and the NVRs would otherwise all use the same address.
+2. Admin page > **NVRs** > open the NVR > field **ASM300 proxy address (IP:port)**, e.g. `192.168.8.50:443`.
+   Empty = no proxy for that NVR. Only brand i-PRO is proxied. Host and HTTPS port of the real NVR come from the NVR
+   record (port 443 unless the NVR is registered with HTTPS on another port).
+3. In ASM300 enter that address as the NVR address. Changes on the admin page are picked up within about 15 seconds.
 
-- ASM300 connects by IP, so give every NVR its **own IP alias** on this server (Listen) and enter that IP in ASM300
-  as the NVR address. Add the aliases in Windows (network adapter > IPv4 > Advanced) first.
-- `AsmProxyLog: true` writes the readable messages to `data\asmproxy\logs` (one file per connection, passwords
-  masked, oldest files deleted above `AsmProxyLogMaxMb`). Keep it off in normal operation; use it to study the protocol.
-- A self-signed certificate is created once in `data\asmproxy\asmproxy.pfx`. If ASM300 refuses it, the log of the server
-  (`TLS handshake ... failed`) says so.
-- Video (UDP) is sent by the NVR straight to the ASM300 PC and does not pass through the server.
-- The same proxy is available as a console tool: `Tools/AsmProbe`.
+`server.json` options: `"AsmProxy": true` (false switches the feature off), `"AsmProxyLog": false` (true writes the
+readable messages to `data\asmproxy\logs`, one file per connection, passwords masked; oldest files are deleted above
+`"AsmProxyLogMaxMb": 200`). Keep logging off in normal operation; use it to study the protocol.
+
+A self-signed certificate is created once in `data\asmproxy\asmproxy.pfx`. If ASM300 refuses it, the server log
+(`ASM300 proxy: TLS handshake ... failed`) says so. Video (UDP) is sent by the NVR straight to the ASM300 PC and does not
+pass through the server. The same proxy is available as a console tool: `Tools/AsmProbe`.

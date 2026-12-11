@@ -2,47 +2,93 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Threading;
 
 namespace IproNvrServer
 {
-    /// <summary>One route of the ASM300 proxy: ASM300 connects to Listen as if it were the NVR; traffic goes to Nvr.</summary>
-    public class AsmProxyRoute
-    {
-        public string Name = "";
-        public string Listen = "0.0.0.0:443";   // use one IP alias per NVR when several NVRs share this server (ASM300 connects by IP)
-        public string Nvr = "";                 // real NVR, "ip:port" (port defaults to 443)
-    }
-
-    /// <summary>Runs the TLS proxies configured in server.json ("AsmProxy": [ {Name, Listen, Nvr}, ... ]).</summary>
+    /// <summary>
+    /// ASM300 proxy driven by the NVRs registered in this server. Every i-PRO NVR that has an "ASM300 proxy address"
+    /// (nvr.asm_listen, set on the admin page) gets a TLS proxy: ASM300 connects to that address as if it were the NVR,
+    /// the server forwards to the real NVR (host and HTTPS port from the NVR record). Changes made on the admin page are
+    /// picked up within about 15 seconds.
+    /// </summary>
     public class AsmProxyHost
     {
-        readonly ServerConfig cfg;
+        readonly Store store; readonly ServerConfig cfg;
         readonly List<AsmProbe.TlsProxy> proxies = new List<AsmProbe.TlsProxy>();
-        public AsmProxyHost(ServerConfig c) { cfg = c; }
+        X509Certificate2 cert; string signature = ""; Timer timer; bool stopped;
+        readonly object lk = new object();
+
+        public AsmProxyHost(Store s, ServerConfig c) { store = s; cfg = c; }
 
         public void Start()
         {
-            if (cfg.AsmProxy == null || cfg.AsmProxy.Count == 0) return;
-            string dir = Path.Combine(cfg.DataDir, "asmproxy");
-            X509Certificate2 cert;
-            try { cert = AsmProbe.TlsProxy.LoadOrCreateCert(Path.Combine(dir, "asmproxy.pfx")); }
-            catch (Exception ex) { Log.Write("ASM300 proxy: certificate could not be created: " + ex.Message); return; }
-            foreach (AsmProxyRoute r in cfg.AsmProxy)
+            if (!cfg.AsmProxy) { Log.Write("ASM300 proxy: switched off (server.json: AsmProxy=false)."); return; }
+            Reload();
+            timer = new Timer(delegate { try { Reload(); } catch (Exception ex) { Log.Write("ASM300 proxy: " + ex.Message); } }, null, 15000, 15000);
+        }
+
+        sealed class Route { public string Name, Listen, Nvr; }
+
+        List<Route> Routes()
+        {
+            var list = new List<Route>();
+            foreach (Row r in store.List(Schema.ByRoute("nvrs")))
             {
-                if (r == null || string.IsNullOrWhiteSpace(r.Nvr)) continue;
-                try
+                string listen = Str(r, "asm_listen").Trim();
+                if (listen.Length == 0) continue;
+                if (!string.Equals(Str(r, "brand"), "ipro", StringComparison.OrdinalIgnoreCase) && Str(r, "brand").Length > 0) continue;   // i-PRO / Panasonic only
+                string host = Str(r, "host").Trim();
+                if (host.Length == 0) continue;
+                int port = 443;
+                if (Str(r, "use_https") == "1") { int p; if (int.TryParse(Str(r, "port"), out p) && p > 0) port = p; }
+                list.Add(new Route { Name = Str(r, "name"), Listen = listen, Nvr = host + ":" + port });
+            }
+            return list;
+        }
+
+        static string Str(Row r, string k) { object o; return r.TryGetValue(k, out o) && o != null ? Convert.ToString(o) : ""; }
+
+        void Reload()
+        {
+            lock (lk)
+            {
+                if (stopped) return;
+                List<Route> routes = Routes();
+                var sb = new StringBuilder();
+                foreach (Route r in routes) sb.Append(r.Listen).Append('>').Append(r.Nvr).Append(';');
+                sb.Append(cfg.AsmProxyLog ? "log" : "nolog");
+                if (sb.ToString() == signature) return;
+                signature = sb.ToString();
+                foreach (var p in proxies) p.Stop();
+                proxies.Clear();
+                if (routes.Count == 0) return;
+
+                string dir = Path.Combine(cfg.DataDir, "asmproxy");
+                if (cert == null)
                 {
-                    var p = new AsmProbe.TlsProxy(string.IsNullOrWhiteSpace(r.Listen) ? "0.0.0.0:443" : r.Listen, r.Nvr,
-                        cfg.AsmProxyLog ? Path.Combine(dir, "logs") : null, false, cfg.AsmProxyLogMaxMb,
-                        cert, delegate(string s) { Log.Write("ASM300 proxy: " + s); });
-                    p.Start();
-                    proxies.Add(p);
-                    Log.Write("ASM300 proxy started: " + p.Name + (string.IsNullOrEmpty(r.Name) ? "" : "  (" + r.Name + ")") + (cfg.AsmProxyLog ? "  [logging to " + Path.Combine(dir, "logs") + "]" : ""));
+                    try { cert = AsmProbe.TlsProxy.LoadOrCreateCert(Path.Combine(dir, "asmproxy.pfx")); }
+                    catch (Exception ex) { Log.Write("ASM300 proxy: certificate could not be created: " + ex.Message); return; }
                 }
-                catch (Exception ex) { Log.Write("ASM300 proxy " + r.Listen + " -> " + r.Nvr + " could not start: " + ex.Message + " (address in use or not on this PC?)"); }
+                foreach (Route r in routes)
+                {
+                    try
+                    {
+                        var p = new AsmProbe.TlsProxy(r.Listen, r.Nvr, cfg.AsmProxyLog ? Path.Combine(dir, "logs") : null, false, cfg.AsmProxyLogMaxMb,
+                            cert, delegate(string s) { Log.Write("ASM300 proxy: " + s); });
+                        p.Start();
+                        proxies.Add(p);
+                        Log.Write("ASM300 proxy started: " + p.Name + (string.IsNullOrEmpty(r.Name) ? "" : "  (" + r.Name + ")") + (cfg.AsmProxyLog ? "  [logging to " + Path.Combine(dir, "logs") + "]" : ""));
+                    }
+                    catch (Exception ex) { Log.Write("ASM300 proxy " + r.Listen + " -> " + r.Nvr + " could not start: " + ex.Message + " (address in use, or not an IP of this PC?)"); }
+                }
             }
         }
 
-        public void Stop() { foreach (var p in proxies) p.Stop(); proxies.Clear(); }
+        public void Stop()
+        {
+            lock (lk) { stopped = true; if (timer != null) timer.Dispose(); foreach (var p in proxies) p.Stop(); proxies.Clear(); }
+        }
     }
 }
