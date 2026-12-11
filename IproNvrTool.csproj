@@ -15,6 +15,7 @@
     <!-- Server adalah proyek terpisah (Server/IproNvrServer) -->
     <Compile Remove="Server\**" />
     <Compile Remove="IproD3D\**" />
+    <Compile Remove="Tools\**" />
     <EmbeddedResource Remove="IproD3D\**" />
     <None Remove="IproD3D\**" />
     <EmbeddedResource Include="Fonts\*.ttf" />
