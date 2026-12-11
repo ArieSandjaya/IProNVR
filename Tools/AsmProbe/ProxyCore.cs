@@ -1,0 +1,201 @@
+// Shared by Tools/AsmProbe (console tool) and Server/IproNvrServer (runs inside the service).
+// A TLS proxy between ASM300 and an i-PRO / Panasonic NVR: ASM300 connects to this proxy as if it were the NVR,
+// the proxy connects to the real NVR and copies the traffic both ways. Optionally the readable (decrypted) messages
+// are written to a log folder. Video (UDP) does not pass through here.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace AsmProbe
+{
+    public sealed class TlsProxy
+    {
+        readonly string listen, nvrHost, outDir; readonly int nvrPort; readonly bool raw, logOn; readonly long maxLogBytes;
+        readonly X509Certificate2 cert; readonly Action<string> say;
+        TcpListener l; Thread th; volatile bool stop; int connNo;
+        public string Name { get { return listen + " -> " + nvrHost + ":" + nvrPort; } }
+
+        /// <param name="outDir">log folder; null = no logging of the traffic</param>
+        public TlsProxy(string listen, string nvr, string outDir, bool raw, long maxLogMb, X509Certificate2 cert, Action<string> say)
+        {
+            this.listen = listen; this.outDir = outDir; this.raw = raw; this.cert = cert; this.say = say ?? delegate { };
+            logOn = outDir != null; maxLogBytes = Math.Max(10, maxLogMb) * 1024L * 1024L;
+            int p = 443; Split(nvr, out nvrHost, ref p); nvrPort = p;
+        }
+
+        public static void Split(string s, out string host, ref int port)
+        {
+            int i = s.LastIndexOf(':');
+            int pp;
+            if (i > 0 && int.TryParse(s.Substring(i + 1), out pp)) { host = s.Substring(0, i); port = pp; } else host = s;
+        }
+
+        public void Start()
+        {
+            string lh; int lp = 443;
+            Split(listen, out lh, ref lp);
+            if (logOn) Directory.CreateDirectory(outDir);
+            l = new TcpListener(lh == "0.0.0.0" || lh == "*" || lh == "" ? IPAddress.Any : IPAddress.Parse(lh), lp);
+            l.Start();
+            th = new Thread(AcceptLoop); th.IsBackground = true; th.Start();
+        }
+
+        public void Stop() { stop = true; try { if (l != null) l.Stop(); } catch { } }
+
+        void AcceptLoop()
+        {
+            while (!stop)
+            {
+                TcpClient c;
+                try { c = l.AcceptTcpClient(); } catch { break; }
+                int n = Interlocked.Increment(ref connNo);
+                ThreadPool.QueueUserWorkItem(delegate { Handle(c, n); });
+            }
+        }
+
+        public static X509Certificate2 LoadOrCreateCert(string pfxPath)
+        {
+            if (File.Exists(pfxPath)) return new X509Certificate2(pfxPath, "", X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet);
+            using (RSA rsa = RSA.Create(2048))
+            {
+                var req = new CertificateRequest("CN=AsmProbe", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                X509Certificate2 c = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
+                byte[] pfx = c.Export(X509ContentType.Pfx, "");
+                try { Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pfxPath))); File.WriteAllBytes(pfxPath, pfx); } catch { }
+                return new X509Certificate2(pfx, "", X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet);
+            }
+        }
+
+        void Handle(TcpClient client, int n)
+        {
+            string who = client.Client.RemoteEndPoint.ToString();
+            Log log = null;
+            if (logOn)
+            {
+                if (n % 50 == 1) Prune();
+                log = new Log(Path.Combine(outDir, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + n.ToString("0000") + ".log"));
+            }
+            TcpClient up = null;
+            try
+            {
+                if (log != null) log.Line("# connection " + n + " from " + who + " at " + DateTime.Now.ToString("o"));
+                SslStream cs = new SslStream(client.GetStream(), false);
+                try { cs.AuthenticateAsServer(cert, false, SslProtocols.Tls12 | SslProtocols.Tls11 | SslProtocols.Tls, false); }
+                catch (Exception ex)
+                {
+                    string m = "TLS handshake with " + who + " failed: " + ex.GetBaseException().Message + " (the client may refuse our certificate)";
+                    if (log != null) log.Line("# " + m);
+                    say(m);
+                    return;
+                }
+                if (log != null) log.Line("# client accepted our certificate. protocol=" + cs.SslProtocol);
+                up = new TcpClient(); up.Connect(nvrHost, nvrPort);
+                SslStream us = new SslStream(up.GetStream(), false, delegate { return true; });
+                us.AuthenticateAsClient(nvrHost, null, SslProtocols.Tls12 | SslProtocols.Tls11 | SslProtocols.Tls, false);
+                if (log != null)
+                {
+                    X509Certificate rc = us.RemoteCertificate;
+                    if (rc != null) log.Line("# NVR certificate: " + rc.Subject + " | issuer " + rc.Issuer);
+                    log.Line("# NVR link: protocol=" + us.SslProtocol);
+                }
+                var t = new Thread(delegate() { Pump(cs, us, "ASM300 -> NVR", log); });
+                t.IsBackground = true; t.Start();
+                Pump(us, cs, "NVR -> ASM300", log);
+                t.Join(3000);
+            }
+            catch (Exception ex)
+            {
+                string m = "connection " + n + " (" + who + " -> " + nvrHost + ":" + nvrPort + "): " + ex.GetBaseException().Message;
+                if (log != null) log.Line("# error: " + ex.GetBaseException().Message);
+                say(m);
+            }
+            finally
+            {
+                try { client.Close(); } catch { }
+                try { if (up != null) up.Close(); } catch { }
+                if (log != null) { log.Line("# closed"); log.Dispose(); }
+            }
+        }
+
+        void Pump(Stream from, Stream to, string dir, Log log)
+        {
+            byte[] buf = new byte[16384];
+            try
+            {
+                while (true)
+                {
+                    int r = from.Read(buf, 0, buf.Length);
+                    if (r <= 0) break;
+                    to.Write(buf, 0, r);
+                    to.Flush();
+                    if (log != null) log.Data(dir, buf, r, raw);
+                }
+            }
+            catch (Exception ex) { if (log != null) log.Line("# " + dir + " stopped: " + ex.GetBaseException().Message); }
+            try { to.Dispose(); } catch { }
+        }
+
+        // keep the log folder below the size limit: delete the oldest files first
+        void Prune()
+        {
+            try
+            {
+                var files = new List<FileInfo>(new DirectoryInfo(outDir).GetFiles("*.log"));
+                long total = 0; foreach (FileInfo f in files) total += f.Length;
+                if (total <= maxLogBytes) return;
+                files.Sort(delegate(FileInfo a, FileInfo b) { return a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc); });
+                for (int i = 0; i < files.Count && total > maxLogBytes * 8 / 10; i++) { total -= files[i].Length; try { files[i].Delete(); } catch { } }
+            }
+            catch { }
+        }
+    }
+
+    sealed class Log : IDisposable
+    {
+        readonly StreamWriter w;
+        readonly object lk = new object();
+        public Log(string path) { w = new StreamWriter(path, false, new UTF8Encoding(false)); w.AutoFlush = true; }
+        public void Line(string s) { lock (lk) w.WriteLine(s); }
+        public void Dispose() { lock (lk) w.Dispose(); }
+
+        static readonly Regex Auth = new Regex(@"(?im)^(authorization|proxy-authorization)\s*:\s*.*$", RegexOptions.Compiled);
+        static readonly Regex Pw = new Regex(@"(?i)(pass(?:word|wd)?|pwd)(=|""\s*:\s*"")[^&""\s]*", RegexOptions.Compiled);
+
+        public void Data(string dir, byte[] b, int n, bool raw)
+        {
+            string text = Encoding.GetEncoding(28591).GetString(b, 0, n);   // Latin-1 keeps bytes 1:1
+            int bad = 0;
+            for (int i = 0; i < text.Length; i++) { char c = text[i]; if (c < 9 || (c > 13 && c < 32) || c > 126) bad++; }
+            bool printable = bad * 8 <= text.Length;
+            lock (lk)
+            {
+                w.WriteLine("---- " + DateTime.Now.ToString("HH:mm:ss.fff") + "  " + dir + "  " + n + " bytes");
+                if (printable)
+                {
+                    if (!raw) { text = Auth.Replace(text, m => m.Value.Substring(0, m.Value.IndexOf(':') + 1) + " ****"); text = Pw.Replace(text, "$1$2****"); }
+                    w.WriteLine(text);
+                }
+                else
+                {
+                    int max = Math.Min(n, 256);
+                    for (int o = 0; o < max; o += 16)
+                    {
+                        var sb = new StringBuilder(); var asc = new StringBuilder();
+                        for (int i = o; i < Math.Min(o + 16, max); i++) { sb.Append(b[i].ToString("x2")).Append(' '); asc.Append(b[i] >= 32 && b[i] < 127 ? (char)b[i] : '.'); }
+                        w.WriteLine(o.ToString("x4") + "  " + sb.ToString().PadRight(48) + asc);
+                    }
+                    if (n > max) w.WriteLine("... (" + (n - max) + " more bytes, binary)");
+                }
+            }
+        }
+    }
+}

@@ -21,6 +21,7 @@
     <Compile Include="..\..\RtspDiscovery.cs" Link="Shared\RtspDiscovery.cs" />
     <Compile Include="..\..\StreamProbe.cs" Link="Shared\StreamProbe.cs" />
     <Compile Include="..\..\BrandCgi.cs" Link="Shared\BrandCgi.cs" />
+    <Compile Include="..\..\Tools\AsmProbe\ProxyCore.cs" Link="Shared\ProxyCore.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -55,3 +55,27 @@ Di form **Edit/Tambah kamera** tekan **▶ Live**: server membuka RTSP kamera de
 
 Hanya admin yang boleh menulis. Format `slots` group: `nvr:ch,nvr:ch,,` (kosong = area kosong). `steps` sequence: `groupId:detik,...`.
 Password NVR/kamera disimpan terenkripsi AES-256 (kunci `data\server.key`, **ikut di-backup**), dikirim ke client dalam bentuk asli — pakai HTTPS (reverse proxy/IIS ARR atau sertifikat `netsh http add sslcert`) bila jaringan tidak terpercaya.
+
+## ASM300 proxy
+
+The server can stand in front of one or more i-PRO / Panasonic NVRs so that ASM300 connects to the server instead
+of the NVR (HTTPS control channel, TLS terminated here and re-opened to the real NVR). It is off until routes are added
+to `server.json`:
+
+```json
+"AsmProxy": [
+  { "Name": "NX510 lobby", "Listen": "192.168.8.50:443", "Nvr": "192.168.8.240:443" },
+  { "Name": "NX510 gudang", "Listen": "192.168.8.51:443", "Nvr": "192.168.9.10:443" }
+],
+"AsmProxyLog": false,
+"AsmProxyLogMaxMb": 200
+```
+
+- ASM300 connects by IP, so give every NVR its **own IP alias** on this server (Listen) and enter that IP in ASM300
+  as the NVR address. Add the aliases in Windows (network adapter > IPv4 > Advanced) first.
+- `AsmProxyLog: true` writes the readable messages to `data\asmproxy\logs` (one file per connection, passwords
+  masked, oldest files deleted above `AsmProxyLogMaxMb`). Keep it off in normal operation; use it to study the protocol.
+- A self-signed certificate is created once in `data\asmproxy\asmproxy.pfx`. If ASM300 refuses it, the log of the server
+  (`TLS handshake ... failed`) says so.
+- Video (UDP) is sent by the NVR straight to the ASM300 PC and does not pass through the server.
+- The same proxy is available as a console tool: `Tools/AsmProbe`.

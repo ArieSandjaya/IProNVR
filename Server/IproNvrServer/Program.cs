@@ -29,6 +29,12 @@ namespace IproNvrServer
         public string RelayUser = "";     // login baca-saja untuk mode MediaMTX eksternal
         public string RelayPass = "";
 
+        // Proxy between ASM300 and the NVR(s): ASM300 is pointed at this server instead of the NVR. Empty list = off.
+        // Example: "AsmProxy": [ { "Name": "NX510", "Listen": "192.168.8.50:443", "Nvr": "192.168.8.240:443" } ]
+        public List<AsmProxyRoute> AsmProxy = new List<AsmProxyRoute>();
+        public bool AsmProxyLog = false;    // true = write the readable (decrypted) messages to data\asmproxy\logs (passwords masked), for analysis
+        public int AsmProxyLogMaxMb = 200;  // log folder limit; the oldest files are deleted
+
         public static string Dir { get { return AppDomain.CurrentDomain.BaseDirectory; } }
 
         public static ServerConfig Load()
@@ -138,6 +144,7 @@ namespace IproNvrServer
         Store store;
         ApiServer api;
         MediaMtxRelay relay;
+        AsmProxyHost asmProxy;
         public void Start()
         {
             ServerConfig cfg = ServerConfig.Load();
@@ -156,8 +163,10 @@ namespace IproNvrServer
             relay.Start();
             api = new ApiServer(store, cfg, relay);
             api.Start();
+            asmProxy = new AsmProxyHost(cfg);
+            asmProxy.Start();
         }
-        public void Stop() { if (api != null) api.Stop(); if (relay != null) relay.Stop(); Log.Write("Server berhenti."); }
+        public void Stop() { if (api != null) api.Stop(); if (relay != null) relay.Stop(); if (asmProxy != null) asmProxy.Stop(); Log.Write("Server berhenti."); }
     }
 
     static class Program
