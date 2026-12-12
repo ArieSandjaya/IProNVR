@@ -19,14 +19,16 @@ namespace AsmProbe
 {
     public sealed class TlsProxy
     {
-        readonly string listen, nvrHost, outDir; readonly int nvrPort; readonly bool raw, logOn; readonly long maxLogBytes;
+        readonly string listen, nvrHost, outDir; readonly int nvrPort, plainPort; readonly bool raw, logOn; readonly long maxLogBytes;
         readonly X509Certificate2 cert; readonly Action<string> say;
         TcpListener l; Thread th; volatile bool stop; int connNo;
-        public string Name { get { return listen + " -> " + nvrHost + ":" + nvrPort; } }
+        public string Name { get { return listen + " -> " + nvrHost + ":" + nvrPort + (plainPort > 0 ? " (plain HTTP -> " + nvrHost + ":" + plainPort + ")" : ""); } }
 
         /// <param name="outDir">log folder; null = no logging of the traffic</param>
-        public TlsProxy(string listen, string nvr, string outDir, bool raw, long maxLogMb, X509Certificate2 cert, Action<string> say)
+        /// <param name="plainPort">port on the NVR for plain-HTTP connections (ASM300 uses plain HTTP unless the port is 443); 0 = refuse plain HTTP</param>
+        public TlsProxy(string listen, string nvr, int plainPort, string outDir, bool raw, long maxLogMb, X509Certificate2 cert, Action<string> say)
         {
+            this.plainPort = plainPort;
             this.listen = listen; this.outDir = outDir; this.raw = raw; this.cert = cert; this.say = say ?? delegate { };
             logOn = outDir != null; maxLogBytes = Math.Max(10, maxLogMb) * 1024L * 1024L;
             int p = 443; Split(nvr, out nvrHost, ref p); nvrPort = p;
@@ -88,6 +90,24 @@ namespace AsmProbe
             try
             {
                 if (log != null) log.Line("# connection " + n + " from " + who + " at " + DateTime.Now.ToString("o"));
+                // TLS starts with a handshake record (0x16); anything else is plain HTTP
+                byte[] first = new byte[1];
+                client.Client.ReceiveTimeout = 10000;
+                int got = client.Client.Receive(first, 0, 1, SocketFlags.Peek);
+                client.Client.ReceiveTimeout = 0;
+                if (got <= 0) return;
+                if (first[0] != 0x16)
+                {
+                    if (plainPort <= 0) { if (log != null) log.Line("# plain HTTP refused (no plain port configured)"); say("plain HTTP connection from " + who + " refused: no HTTP port configured for this NVR"); return; }
+                    if (log != null) log.Line("# plain HTTP (no TLS) -> " + nvrHost + ":" + plainPort);
+                    up = new TcpClient(); up.Connect(nvrHost, plainPort);
+                    Stream cps = client.GetStream(), ups = up.GetStream();
+                    var tp = new Thread(delegate() { Pump(cps, ups, "ASM300 -> NVR", log); });
+                    tp.IsBackground = true; tp.Start();
+                    Pump(ups, cps, "NVR -> ASM300", log);
+                    tp.Join(3000);
+                    return;
+                }
                 SslStream cs = new SslStream(client.GetStream(), false);
                 try { cs.AuthenticateAsServer(cert, false, SslProtocols.Tls12 | SslProtocols.Tls11 | SslProtocols.Tls, false); }
                 catch (Exception ex)

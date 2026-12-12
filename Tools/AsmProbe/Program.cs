@@ -14,12 +14,13 @@ namespace AsmProbe
     {
         static int Main(string[] args)
         {
-            string listen = "0.0.0.0:443", nvr = null, outDir = "asmprobe-logs", pfx = null;
+            int plain = 80; string listen = "0.0.0.0:443", nvr = null, outDir = "asmprobe-logs", pfx = null;
             bool raw = false;
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
                 if (a == "--nvr" && i + 1 < args.Length) nvr = args[++i];
+                else if (a == "--nvr-http" && i + 1 < args.Length) plain = int.Parse(args[++i]);
                 else if (a == "--listen" && i + 1 < args.Length) listen = args[++i];
                 else if (a == "--out" && i + 1 < args.Length) outDir = args[++i];
                 else if (a == "--pfx" && i + 1 < args.Length) pfx = args[++i];
@@ -27,7 +28,7 @@ namespace AsmProbe
             }
             if (nvr == null)
             {
-                Console.WriteLine("Usage: AsmProbe --nvr <ip[:port]> [--listen <ip:port>] [--out <folder>] [--pfx <file.pfx>] [--raw]");
+                Console.WriteLine("Usage: AsmProbe --nvr <ip[:port]> [--nvr-http <port, default 80, 0=off>] [--listen <ip:port>] [--out <folder>] [--pfx <file.pfx>] [--raw]");
                 return 1;
             }
             X509Certificate2 cert;
@@ -40,7 +41,7 @@ namespace AsmProbe
                 Console.WriteLine("  openssl pkcs12 -export -in c.pem -inkey k.pem -out probe.pfx -passout pass: -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1");
                 return 3;
             }
-            var px = new TlsProxy(listen, nvr, outDir, raw, 500, cert, delegate(string s) { Console.WriteLine(DateTime.Now.ToString("HH:mm:ss") + " " + s); });
+            var px = new TlsProxy(listen, nvr, plain, outDir, raw, 500, cert, delegate(string s) { Console.WriteLine(DateTime.Now.ToString("HH:mm:ss") + " " + s); });
             try { px.Start(); }
             catch (Exception ex) { Console.WriteLine("Cannot listen on " + listen + ": " + ex.Message + " (port in use, or administrator rights needed?)"); return 2; }
             Console.WriteLine("AsmProbe: " + px.Name + ", logs in " + Path.GetFullPath(outDir) + (raw ? "   (RAW mode: passwords are NOT masked)" : ""));

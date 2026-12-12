@@ -29,7 +29,7 @@ namespace IproNvrServer
             timer = new Timer(delegate { try { Reload(); } catch (Exception ex) { Log.Write("ASM300 proxy: " + ex.Message); } }, null, 15000, 15000);
         }
 
-        sealed class Route { public string Name, Listen, Nvr; }
+        sealed class Route { public string Name, Listen, Nvr; public int Plain; }
 
         List<Route> Routes()
         {
@@ -41,9 +41,12 @@ namespace IproNvrServer
                 if (!string.Equals(Str(r, "brand"), "ipro", StringComparison.OrdinalIgnoreCase) && Str(r, "brand").Length > 0) continue;   // i-PRO / Panasonic only
                 string host = Str(r, "host").Trim();
                 if (host.Length == 0) continue;
-                int port = 443;
-                if (Str(r, "use_https") == "1") { int p; if (int.TryParse(Str(r, "port"), out p) && p > 0) port = p; }
-                list.Add(new Route { Name = Str(r, "name"), Listen = listen, Nvr = host + ":" + port });
+                // The NVR record holds the API port. https: that is the TLS port, plain HTTP is then assumed on 80;
+                // otherwise it is the plain HTTP port and TLS goes to 443.
+                int port = 443, plain = 80, rp;
+                if (!int.TryParse(Str(r, "port"), out rp) || rp <= 0) rp = 80;
+                if (Str(r, "use_https") == "1") port = rp; else plain = rp;
+                list.Add(new Route { Name = Str(r, "name"), Listen = listen, Nvr = host + ":" + port, Plain = plain });
             }
             return list;
         }
@@ -57,7 +60,7 @@ namespace IproNvrServer
                 if (stopped) return;
                 List<Route> routes = Routes();
                 var sb = new StringBuilder();
-                foreach (Route r in routes) sb.Append(r.Listen).Append('>').Append(r.Nvr).Append(';');
+                foreach (Route r in routes) sb.Append(r.Listen).Append('>').Append(r.Nvr).Append('/').Append(r.Plain).Append(';');
                 sb.Append(cfg.AsmProxyLog ? "log" : "nolog");
                 if (sb.ToString() == signature) return;
                 signature = sb.ToString();
@@ -75,7 +78,7 @@ namespace IproNvrServer
                 {
                     try
                     {
-                        var p = new AsmProbe.TlsProxy(r.Listen, r.Nvr, cfg.AsmProxyLog ? Path.Combine(dir, "logs") : null, false, cfg.AsmProxyLogMaxMb,
+                        var p = new AsmProbe.TlsProxy(r.Listen, r.Nvr, r.Plain, cfg.AsmProxyLog ? Path.Combine(dir, "logs") : null, false, cfg.AsmProxyLogMaxMb,
                             cert, delegate(string s) { Log.Write("ASM300 proxy: " + s); });
                         p.Start();
                         proxies.Add(p);
