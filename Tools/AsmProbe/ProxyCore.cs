@@ -103,11 +103,12 @@ namespace AsmProbe
                 }
                 string hello = ClientHello.Describe(client.Client);
                 if (log != null) log.Line("# " + hello);
-                SslStream cs = new SslStream(client.GetStream(), false);
+                TapStream tap = new TapStream(client.GetStream());
+                SslStream cs = new SslStream(tap, false);
                 try { cs.AuthenticateAsServer(cert, false, SslProtocols.Tls12 | SslProtocols.Tls11 | SslProtocols.Tls, false); }
                 catch (Exception ex)
                 {
-                    string m = "TLS handshake with " + who + " failed: " + ex.GetBaseException().Message + " | " + hello;
+                    string m = "TLS handshake with " + who + " failed: " + ex.GetBaseException().Message + " | " + hello + " | " + tap.Summary();
                     if (log != null) log.Line("# " + m);
                     say(m);
                     return;
@@ -172,6 +173,41 @@ namespace AsmProbe
             }
             catch { }
         }
+    }
+
+    /// <summary>Stream wrapper that remembers the TLS records seen during the handshake (to see which alert the client sent).</summary>
+    class TapStream : Stream
+    {
+        readonly Stream inner; readonly List<string> rx = new List<string>(), tx = new List<string>();
+        public TapStream(Stream s) { inner = s; }
+        static string Rec(byte[] b, int o, int n)
+        {
+            if (n < 5) return n + "B";
+            string t = b[o] == 0x16 ? "handshake" : b[o] == 0x15 ? "ALERT" : b[o] == 0x14 ? "ccs" : b[o] == 0x17 ? "data" : "0x" + b[o].ToString("x2");
+            string r = t + " len " + ((b[o + 3] << 8) | b[o + 4]);
+            if (b[o] == 0x15 && n >= 7) r += " level " + b[o + 5] + " desc " + b[o + 6] + " (" + AlertName(b[o + 6]) + ")";
+            else if (b[o] == 0x16 && n >= 6) r += " type " + b[o + 5];
+            return r;
+        }
+        static string AlertName(int d)
+        {
+            switch (d) { case 0: return "close_notify"; case 10: return "unexpected_message"; case 20: return "bad_record_mac"; case 40: return "handshake_failure";
+                case 42: return "bad_certificate"; case 43: return "unsupported_certificate"; case 44: return "certificate_revoked"; case 45: return "certificate_expired";
+                case 46: return "certificate_unknown"; case 47: return "illegal_parameter"; case 48: return "unknown_ca"; case 70: return "protocol_version"; case 71: return "insufficient_security"; case 80: return "internal_error"; }
+            return "?";
+        }
+        public string Summary() { return "received [" + string.Join("; ", rx.ToArray()) + "] sent [" + string.Join("; ", tx.ToArray()) + "]"; }
+        public override int Read(byte[] b, int o, int c) { int n = inner.Read(b, o, c); if (rx.Count < 12) rx.Add(n == 0 ? "EOF" : Rec(b, o, n)); return n; }
+        public override void Write(byte[] b, int o, int c) { if (tx.Count < 12) tx.Add(Rec(b, o, c)); inner.Write(b, o, c); }
+        public override void Flush() { inner.Flush(); }
+        public override bool CanRead { get { return true; } }
+        public override bool CanWrite { get { return true; } }
+        public override bool CanSeek { get { return false; } }
+        public override long Length { get { throw new NotSupportedException(); } }
+        public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+        public override long Seek(long o, SeekOrigin so) { throw new NotSupportedException(); }
+        public override void SetLength(long v) { throw new NotSupportedException(); }
+        protected override void Dispose(bool d) { if (d) inner.Dispose(); base.Dispose(d); }
     }
 
     /// <summary>Reads (without consuming) the TLS ClientHello of a new connection and summarises it for the log.</summary>
