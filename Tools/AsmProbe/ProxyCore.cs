@@ -101,11 +101,13 @@ namespace AsmProbe
                     tp.Join(3000);
                     return;
                 }
+                string hello = ClientHello.Describe(client.Client);
+                if (log != null) log.Line("# " + hello);
                 SslStream cs = new SslStream(client.GetStream(), false);
                 try { cs.AuthenticateAsServer(cert, false, SslProtocols.Tls12 | SslProtocols.Tls11 | SslProtocols.Tls, false); }
                 catch (Exception ex)
                 {
-                    string m = "TLS handshake with " + who + " failed: " + ex.GetBaseException().Message + " (the client may refuse our certificate)";
+                    string m = "TLS handshake with " + who + " failed: " + ex.GetBaseException().Message + " | " + hello;
                     if (log != null) log.Line("# " + m);
                     say(m);
                     return;
@@ -169,6 +171,76 @@ namespace AsmProbe
                 for (int i = 0; i < files.Count && total > maxLogBytes * 8 / 10; i++) { total -= files[i].Length; try { files[i].Delete(); } catch { } }
             }
             catch { }
+        }
+    }
+
+    /// <summary>Reads (without consuming) the TLS ClientHello of a new connection and summarises it for the log.</summary>
+    static class ClientHello
+    {
+        static readonly Dictionary<int, string> Suites = new Dictionary<int, string>
+        {
+            { 0xc02f, "ECDHE_RSA_AES128_GCM_SHA256" }, { 0xc030, "ECDHE_RSA_AES256_GCM_SHA384" }, { 0xc02b, "ECDHE_ECDSA_AES128_GCM_SHA256" },
+            { 0xc02c, "ECDHE_ECDSA_AES256_GCM_SHA384" }, { 0x009c, "RSA_AES128_GCM_SHA256" }, { 0x009d, "RSA_AES256_GCM_SHA384" },
+            { 0x009e, "DHE_RSA_AES128_GCM_SHA256" }, { 0x009f, "DHE_RSA_AES256_GCM_SHA384" }, { 0xc027, "ECDHE_RSA_AES128_CBC_SHA256" },
+            { 0xc028, "ECDHE_RSA_AES256_CBC_SHA384" }, { 0xc013, "ECDHE_RSA_AES128_CBC_SHA" }, { 0xc014, "ECDHE_RSA_AES256_CBC_SHA" },
+            { 0x002f, "RSA_AES128_CBC_SHA" }, { 0x0035, "RSA_AES256_CBC_SHA" }, { 0x003c, "RSA_AES128_CBC_SHA256" }, { 0x003d, "RSA_AES256_CBC_SHA256" },
+            { 0x000a, "RSA_3DES_CBC_SHA" }, { 0xcca8, "ECDHE_RSA_CHACHA20_POLY1305" }, { 0xcca9, "ECDHE_ECDSA_CHACHA20_POLY1305" },
+            { 0x1301, "TLS13_AES128_GCM" }, { 0x1302, "TLS13_AES256_GCM" }, { 0x1303, "TLS13_CHACHA20" }, { 0x00ff, "EMPTY_RENEGOTIATION_SCSV" }
+        };
+
+        static string Ver(int v) { return v == 0x0300 ? "SSL3" : v == 0x0301 ? "TLS1.0" : v == 0x0302 ? "TLS1.1" : v == 0x0303 ? "TLS1.2" : v == 0x0304 ? "TLS1.3" : "0x" + v.ToString("x4"); }
+
+        public static string Describe(Socket sock)
+        {
+            try
+            {
+                byte[] b = new byte[2048]; int n = 0;
+                sock.ReceiveTimeout = 3000;
+                for (int i = 0; i < 20; i++)
+                {
+                    n = sock.Receive(b, 0, b.Length, SocketFlags.Peek);
+                    if (n >= 5 && n >= 5 + ((b[3] << 8) | b[4])) break;
+                    Thread.Sleep(50);
+                }
+                sock.ReceiveTimeout = 0;
+                if (n < 44 || b[0] != 0x16 || b[5] != 1) return "ClientHello: not readable (" + n + " bytes)";
+                int recVer = (b[1] << 8) | b[2], cliVer = (b[9] << 8) | b[10];
+                int p = 11 + 32;
+                int sid = b[p]; p += 1 + sid;
+                int cs = (b[p] << 8) | b[p + 1]; p += 2;
+                var suites = new List<string>();
+                for (int i = 0; i + 1 < cs && p + i + 1 < n; i += 2)
+                {
+                    int sv = (b[p + i] << 8) | b[p + i + 1];
+                    if ((sv & 0x0f0f) == 0x0a0a) continue;   // GREASE
+                    string nm; suites.Add(Suites.TryGetValue(sv, out nm) ? nm : "0x" + sv.ToString("x4"));
+                }
+                p += cs;
+                int comp = b[p]; p += 1 + comp;
+                var ext = new List<string>(); string sni = "", versions = "";
+                if (p + 1 < n)
+                {
+                    int el = (b[p] << 8) | b[p + 1]; p += 2;
+                    int end = Math.Min(n, p + el);
+                    while (p + 3 < end)
+                    {
+                        int et = (b[p] << 8) | b[p + 1], ln = (b[p + 2] << 8) | b[p + 3]; p += 4;
+                        ext.Add(et.ToString());
+                        if (et == 0 && ln > 5 && p + ln <= n) sni = Encoding.ASCII.GetString(b, p + 5, ln - 5);
+                        if (et == 43 && ln >= 3 && p + ln <= n)
+                        {
+                            var vs = new List<string>();
+                            for (int i = 1; i + 1 < ln; i += 2) { int vv = (b[p + i] << 8) | b[p + i + 1]; if ((vv & 0x0f0f) != 0x0a0a) vs.Add(Ver(vv)); }
+                            versions = string.Join("/", vs.ToArray());
+                        }
+                        p += ln;
+                    }
+                }
+                return "ClientHello: record " + Ver(recVer) + ", client " + Ver(cliVer) + (versions.Length > 0 ? ", offers " + versions : "")
+                    + ", " + suites.Count + " cipher suites [" + string.Join(", ", suites.ToArray()) + "], extensions [" + string.Join(",", ext.ToArray()) + "]"
+                    + (sni.Length > 0 ? ", SNI " + sni : "") + ", OS " + Environment.OSVersion.VersionString + ", CLR " + Environment.Version;
+            }
+            catch (Exception ex) { return "ClientHello: could not be read (" + ex.Message + ")"; }
         }
     }
 
