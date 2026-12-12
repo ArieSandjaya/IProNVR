@@ -27,5 +27,5 @@ Notes:
 - Passwords are masked in the log (Authorization headers and fields named password/passwd/pwd/pass). Use `--raw` only
   for yourself. **Check a log before sending it to anybody.**
 - Video is UDP sent by the NVR straight to the ASM300 PC; it does not pass through this tool.
-- Certificate: a self-signed one is created at start. If that fails, create a PFX with OpenSSL (the message shows
+- Certificate: a local CA and a proxy certificate signed by it are created in the log folder (asmproxy-ca.cer = install it on the ASM300 PC, Trusted Root Certification Authorities). If that fails, create a PFX with OpenSSL (the message shows
   the commands) and pass it with `--pfx file.pfx` (empty password).

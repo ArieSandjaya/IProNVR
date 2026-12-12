@@ -64,17 +64,10 @@ namespace AsmProbe
             }
         }
 
-        public static X509Certificate2 LoadOrCreateCert(string pfxPath)
+        /// <summary>Certificate for the proxy, signed by a local CA (see ProxyCerts). The files live in the folder of pfxPath.</summary>
+        public static X509Certificate2 LoadOrCreateCert(string pfxPath, IList<string> extraNames)
         {
-            if (File.Exists(pfxPath)) return new X509Certificate2(pfxPath, "", X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet);
-            using (RSA rsa = RSA.Create(2048))
-            {
-                var req = new CertificateRequest("CN=AsmProbe", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-                X509Certificate2 c = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
-                byte[] pfx = c.Export(X509ContentType.Pfx, "");
-                try { Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pfxPath))); File.WriteAllBytes(pfxPath, pfx); } catch { }
-                return new X509Certificate2(pfx, "", X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet);
-            }
+            return ProxyCerts.LoadOrCreate(Path.GetDirectoryName(Path.GetFullPath(pfxPath)), extraNames);
         }
 
         void Handle(TcpClient client, int n)
@@ -176,6 +169,112 @@ namespace AsmProbe
                 for (int i = 0; i < files.Count && total > maxLogBytes * 8 / 10; i++) { total -= files[i].Length; try { files[i].Delete(); } catch { } }
             }
             catch { }
+        }
+    }
+
+    /// <summary>
+    /// ASM300 refuses a certificate that is not from a trusted authority ("The security certificate presented by this device
+    /// was not issued by a trusted certificate authority"). So the proxy certificate is issued by a small local CA whose
+    /// certificate (asmproxy-ca.cer) is installed once on the ASM300 PC (Trusted Root Certification Authorities).
+    /// The proxy certificate lists every IP of this PC (and extra names) so that connecting by IP matches.
+    /// Files in the folder: asmproxy-ca.pfx (CA with private key, keep it private), asmproxy-ca.cer (public, install on ASM300 PCs),
+    /// asmproxy.pfx (proxy certificate), asmproxy.san (names it was made for).
+    /// </summary>
+    public static class ProxyCerts
+    {
+        const X509KeyStorageFlags Flags = X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet;
+
+        public static string CaFile(string dir) { return Path.Combine(dir, "asmproxy-ca.cer"); }
+
+        public static X509Certificate2 LoadOrCreate(string dir, IList<string> extraNames)
+        {
+            Directory.CreateDirectory(dir);
+            string caPfx = Path.Combine(dir, "asmproxy-ca.pfx"), leafPfx = Path.Combine(dir, "asmproxy.pfx"), sanFile = Path.Combine(dir, "asmproxy.san");
+            X509Certificate2 ca = null;
+            if (File.Exists(caPfx)) { try { ca = new X509Certificate2(caPfx, "", Flags); } catch { ca = null; } }
+            if (ca == null || ca.NotAfter < DateTime.Now.AddDays(30))
+            {
+                ca = MakeCa();
+                File.WriteAllBytes(caPfx, ca.Export(X509ContentType.Pfx, ""));
+            }
+            File.WriteAllBytes(CaFile(dir), ca.Export(X509ContentType.Cert));
+
+            string want = string.Join(",", Names(extraNames).ToArray());
+            X509Certificate2 leaf = null;
+            if (File.Exists(leafPfx) && File.Exists(sanFile) && File.ReadAllText(sanFile) == want)
+            {
+                try
+                {
+                    leaf = new X509Certificate2(leafPfx, "", Flags);
+                    if (leaf.NotAfter < DateTime.Now.AddDays(30) || leaf.Issuer != ca.Subject) leaf = null;
+                }
+                catch { leaf = null; }
+            }
+            if (leaf == null)
+            {
+                leaf = MakeLeaf(ca, Names(extraNames));
+                File.WriteAllBytes(leafPfx, leaf.Export(X509ContentType.Pfx, ""));
+                File.WriteAllText(sanFile, want);
+            }
+            return leaf;
+        }
+
+        /// <summary>IP addresses of this PC + machine name + extra names, as written into the certificate.</summary>
+        public static List<string> Names(IList<string> extra)
+        {
+            var set = new SortedDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            set["127.0.0.1"] = true; set["localhost"] = true;
+            try { set[Environment.MachineName] = true; } catch { }
+            try
+            {
+                foreach (System.Net.NetworkInformation.NetworkInterface ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                    foreach (System.Net.NetworkInformation.UnicastIPAddressInformation ua in ni.GetIPProperties().UnicastAddresses)
+                        if (ua.Address.AddressFamily == AddressFamily.InterNetwork) set[ua.Address.ToString()] = true;
+                }
+            }
+            catch { }
+            if (extra != null) foreach (string e in extra) if (!string.IsNullOrWhiteSpace(e)) set[e.Trim()] = true;
+            return new List<string>(set.Keys);
+        }
+
+        static X509Certificate2 MakeCa()
+        {
+            using (RSA rsa = RSA.Create(2048))
+            {
+                var req = new CertificateRequest("CN=IproNvrServer ASM proxy CA", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                req.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+                req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+                req.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(req.PublicKey, false));
+                X509Certificate2 c = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
+                return new X509Certificate2(c.Export(X509ContentType.Pfx, ""), "", Flags);
+            }
+        }
+
+        static X509Certificate2 MakeLeaf(X509Certificate2 ca, List<string> names)
+        {
+            using (RSA rsa = RSA.Create(2048))
+            {
+                string cn = names.Count > 0 ? names[0] : "IproNvrServer";
+                foreach (string n in names) { IPAddress ip; if (IPAddress.TryParse(n, out ip) && n != "127.0.0.1") { cn = n; break; } }
+                var req = new CertificateRequest("CN=" + cn, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+                req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
+                req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, false));
+                req.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(req.PublicKey, false));
+                var san = new SubjectAlternativeNameBuilder();
+                foreach (string n in names) { IPAddress ip; if (IPAddress.TryParse(n, out ip)) san.AddIpAddress(ip); else san.AddDnsName(n); }
+                req.CertificateExtensions.Add(san.Build());
+                byte[] serial = new byte[16];
+                using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(serial);
+                serial[0] &= 0x7F; if (serial[0] == 0) serial[0] = 1;
+                DateTimeOffset from = DateTimeOffset.UtcNow.AddDays(-1), to = DateTimeOffset.UtcNow.AddYears(2);
+                if (to > ca.NotAfter) to = new DateTimeOffset(ca.NotAfter.AddDays(-1));
+                X509Certificate2 c = req.Create(ca, from, to, serial);
+                X509Certificate2 withKey = RSACertificateExtensions.CopyWithPrivateKey(c, rsa);
+                return new X509Certificate2(withKey.Export(X509ContentType.Pfx, ""), "", Flags);
+            }
         }
     }
 

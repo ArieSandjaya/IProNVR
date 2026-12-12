@@ -71,9 +71,10 @@ namespace IproNvrServer
                 string dir = Path.Combine(cfg.DataDir, "asmproxy");
                 if (cert == null)
                 {
-                    try { cert = AsmProbe.TlsProxy.LoadOrCreateCert(Path.Combine(dir, "asmproxy.pfx")); }
+                    try { cert = AsmProbe.ProxyCerts.LoadOrCreate(dir, cfg.AsmProxyCertNames); }
                     catch (Exception ex) { Log.Write("ASM300 proxy: certificate could not be created: " + ex.Message); return; }
                 }
+                Log.Write("ASM300 proxy: install the CA certificate on every ASM300 PC (Trusted Root Certification Authorities). Download: http://<this server>:" + cfg.Port + "/asm-ca.cer  (file: " + AsmProbe.ProxyCerts.CaFile(dir) + ")");
                 foreach (Route r in routes)
                 {
                     try

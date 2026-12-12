@@ -32,7 +32,7 @@ namespace AsmProbe
                 return 1;
             }
             X509Certificate2 cert;
-            try { cert = pfx != null ? new X509Certificate2(pfx, "") : TlsProxy.LoadOrCreateCert(Path.Combine(outDir, "asmprobe.pfx")); }
+            try { cert = pfx != null ? new X509Certificate2(pfx, "") : TlsProxy.LoadOrCreateCert(Path.Combine(outDir, "asmprobe.pfx"), null); }
             catch (Exception ex)
             {
                 Console.WriteLine("Cannot create/load the certificate: " + ex.Message);
@@ -41,6 +41,7 @@ namespace AsmProbe
                 Console.WriteLine("  openssl pkcs12 -export -in c.pem -inkey k.pem -out probe.pfx -passout pass: -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1");
                 return 3;
             }
+            if (pfx == null) Console.WriteLine("Install this CA certificate on the ASM300 PC (Trusted Root Certification Authorities): " + Path.GetFullPath(Path.Combine(outDir, "asmproxy-ca.cer")));
             var px = new TlsProxy(listen, nvr, plain, outDir, raw, 500, cert, delegate(string s) { Console.WriteLine(DateTime.Now.ToString("HH:mm:ss") + " " + s); });
             try { px.Start(); }
             catch (Exception ex) { Console.WriteLine("Cannot listen on " + listen + ": " + ex.Message + " (port in use, or administrator rights needed?)"); return 2; }

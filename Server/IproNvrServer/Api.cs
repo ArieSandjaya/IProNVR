@@ -472,6 +472,16 @@ namespace IproNvrServer
                 string path = rq.Url.AbsolutePath;
                 string ip = rq.RemoteEndPoint != null ? rq.RemoteEndPoint.Address.ToString() : "?";
                 if (path == "/" || path == "/index.html") { Send(rs, 200, "text/html", AdminPage.Html); return; }
+                if (path == "/asm-ca.cer")   // public certificate of the ASM300 proxy CA (no secret in it); install it on the ASM300 PC
+                {
+                    string cf = AsmProbe.ProxyCerts.CaFile(System.IO.Path.Combine(cfg.DataDir, "asmproxy"));
+                    if (!System.IO.File.Exists(cf)) { Err(rs, 404, "No CA certificate yet: give an NVR an ASM300 proxy address on the admin page first."); return; }
+                    byte[] cb = System.IO.File.ReadAllBytes(cf);
+                    rs.StatusCode = 200; rs.ContentType = "application/x-x509-ca-cert";
+                    rs.Headers["Content-Disposition"] = "attachment; filename=\"IproNvrServer-ASM-CA.cer\"";
+                    rs.ContentLength64 = cb.Length; rs.OutputStream.Write(cb, 0, cb.Length);
+                    return;
+                }
                 if (path == "/api/ping") { Json(rs, 200, new Dictionary<string, object> { { "ok", true }, { "version", store.Version } }); return; }
                 if (path == "/api/login" && rq.HttpMethod == "POST")
                 {

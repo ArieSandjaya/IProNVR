@@ -33,6 +33,7 @@ namespace IproNvrServer
         // (admin page > NVRs), ASM300 can use that address instead of the NVR. AsmProxy=false switches the whole feature off.
         public bool AsmProxy = true;
         public bool AsmProxyLog = false;    // true = write the readable (decrypted) messages to data\asmproxy\logs (passwords masked), for analysis
+        public List<string> AsmProxyCertNames = new List<string>();   // extra host names / IPs to put in the proxy certificate (all IPs of this PC are added automatically)
         public int AsmProxyLogMaxMb = 200;  // log folder limit; the oldest files are deleted
 
         public static string Dir { get { return AppDomain.CurrentDomain.BaseDirectory; } }

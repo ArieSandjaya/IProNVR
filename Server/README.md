@@ -73,6 +73,17 @@ NVR). No second NVR list is needed:
 readable messages to `data\asmproxy\logs`, one file per connection, passwords masked; oldest files are deleted above
 `"AsmProxyLogMaxMb": 200`). Keep logging off in normal operation; use it to study the protocol.
 
-A self-signed certificate is created once in `data\asmproxy\asmproxy.pfx`. If ASM300 refuses it, the server log
-(`ASM300 proxy: TLS handshake ... failed`) says so. Video (UDP) is sent by the NVR straight to the ASM300 PC and does not
+**Certificate.** ASM300 refuses an untrusted certificate ("The security certificate presented by this device was not issued by
+a trusted certificate authority"). The server therefore creates a small local CA once in `data\\asmproxy` and signs the proxy
+certificate with it; the certificate lists all IP addresses of this PC (add more names/IPs in `server.json` with
+`"AsmProxyCertNames": ["nvr-proxy.local"]`). Install the CA certificate **once on every ASM300 PC**:
+
+1. On the ASM300 PC open `http://<server>:8470/asm-ca.cer` in a browser (or copy `data\\asmproxy\\asmproxy-ca.cer`).
+2. Double-click the file > **Install Certificate** > **Local Machine** > **Place all certificates in the following store**
+   > **Trusted Root Certification Authorities** > Finish. Then restart ASM300.
+
+Keep `asmproxy-ca.pfx` private (it can sign certificates for this CA). If the server gets another IP, the proxy certificate is
+re-issued automatically at the next start; the CA stays the same, so nothing has to be installed again.
+
+Video (UDP) is sent by the NVR straight to the ASM300 PC and does not
 pass through the server. The same proxy is available as a console tool: `Tools/AsmProbe`.
