@@ -73,6 +73,14 @@ NVR). No second NVR list is needed:
 readable messages to `data\asmproxy\logs`, one file per connection, passwords masked; oldest files are deleted above
 `"AsmProxyLogMaxMb": 200`). Keep logging off in normal operation; use it to study the protocol.
 
+**Live view from the relay (E-series cameras at 1 fps in multiview).** ASM300 asks the NVR for the live picture of each
+camera with `push.cgi?CAM=<n>&CMD=START&COMP=H264`; the answer is a multipart stream of RTP packets over the same
+connection. With `"AsmSwapCams": [7, 8]` in `server.json` the proxy does not forward that request for the listed camera
+numbers (CAM = channel of the NVR) but takes the camera's **substream** from the relay (MediaMTX, path `n<host>-<port>-<channel>_s`)
+and sends it to ASM300 in the same format. Everything else (login, playback, setup) still goes to the NVR. If the relay has no
+such path, or is not running, the NVR stream is used as before. H.265 requests are always left to the NVR. Restart the service
+after changing the list (it is read when the proxy starts).
+
 **Certificate.** ASM300 refuses an untrusted certificate ("The security certificate presented by this device was not issued by
 a trusted certificate authority"). The server therefore creates a small local CA once in `data\\asmproxy` and signs the proxy
 certificate with it; the certificate lists all IP addresses of this PC (add more names/IPs in `server.json` with

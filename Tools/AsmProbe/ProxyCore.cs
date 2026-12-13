@@ -22,6 +22,8 @@ namespace AsmProbe
         readonly string listen, nvrHost, outDir; readonly int nvrPort, plainPort; readonly bool raw, logOn; readonly long maxLogBytes;
         readonly X509Certificate2 cert; readonly Action<string> say;
         TcpListener l; Thread th; volatile bool stop; int connNo;
+        /// <summary>Optional: replaces the live video of some cameras (see LiveSwap). null = everything goes to the NVR.</summary>
+        public SwapResolver Swap;
         public string Name { get { return listen + " -> " + nvrHost + ":" + nvrPort + (plainPort > 0 ? " (plain HTTP -> " + nvrHost + ":" + plainPort + ")" : ""); } }
 
         /// <param name="outDir">log folder; null = no logging of the traffic</param>
@@ -93,8 +95,12 @@ namespace AsmProbe
                 {
                     if (plainPort <= 0) { if (log != null) log.Line("# plain HTTP refused (no plain port configured)"); say("plain HTTP connection from " + who + " refused: no HTTP port configured for this NVR"); return; }
                     if (log != null) log.Line("# plain HTTP (no TLS) -> " + nvrHost + ":" + plainPort);
+                    Stream cps = client.GetStream();
+                    byte[] head0 = null;
+                    if (Swap != null) { head0 = ReadHead(client, cps); if (head0 != null && LiveSwap.TryServe(cps, head0, Swap, log, say, who)) return; }
                     up = new TcpClient(); up.Connect(nvrHost, plainPort);
-                    Stream cps = client.GetStream(), ups = up.GetStream();
+                    Stream ups = up.GetStream();
+                    if (head0 != null) { ups.Write(head0, 0, head0.Length); if (log != null) log.Data("ASM300 -> NVR", head0, head0.Length, raw); }
                     var tp = new Thread(delegate() { Pump(cps, ups, "ASM300 -> NVR", log); });
                     tp.IsBackground = true; tp.Start();
                     Pump(ups, cps, "NVR -> ASM300", log);
@@ -113,6 +119,8 @@ namespace AsmProbe
                     return;
                 }
                 if (log != null) log.Line("# client accepted our certificate. protocol=" + cs.SslProtocol);
+                byte[] head1 = null;
+                if (Swap != null) { head1 = ReadHead(client, cs); if (head1 != null && LiveSwap.TryServe(cs, head1, Swap, log, say, who)) return; }
                 up = new TcpClient(); up.Connect(nvrHost, nvrPort);
                 SslStream us = new SslStream(up.GetStream(), false, delegate { return true; });
                 us.AuthenticateAsClient(nvrHost, null, SslProtocols.Tls12 | SslProtocols.Tls11 | SslProtocols.Tls, false);
@@ -122,6 +130,7 @@ namespace AsmProbe
                     if (rc != null) log.Line("# NVR certificate: " + rc.Subject + " | issuer " + rc.Issuer);
                     log.Line("# NVR link: protocol=" + us.SslProtocol);
                 }
+                if (head1 != null) { us.Write(head1, 0, head1.Length); us.Flush(); if (log != null) log.Data("ASM300 -> NVR", head1, head1.Length, raw); }
                 var t = new Thread(delegate() { Pump(cs, us, "ASM300 -> NVR", log); });
                 t.IsBackground = true; t.Start();
                 Pump(us, cs, "NVR -> ASM300", log);
@@ -139,6 +148,27 @@ namespace AsmProbe
                 try { if (up != null) up.Close(); } catch { }
                 if (log != null) { log.Line("# closed"); log.Dispose(); }
             }
+        }
+
+        // the first request of a connection (up to the empty line); null when nothing arrived
+        static byte[] ReadHead(TcpClient c, Stream s)
+        {
+            var ms = new MemoryStream(); byte[] b = new byte[4096];
+            try
+            {
+                c.Client.ReceiveTimeout = 10000;
+                while (ms.Length < 32768)
+                {
+                    int r = s.Read(b, 0, b.Length);
+                    if (r <= 0) break;
+                    ms.Write(b, 0, r);
+                    byte[] a = ms.GetBuffer(); int n = (int)ms.Length;
+                    if (n >= 4 && Encoding.ASCII.GetString(a, 0, n).IndexOf("\r\n\r\n", StringComparison.Ordinal) >= 0) break;
+                }
+            }
+            catch { }
+            try { c.Client.ReceiveTimeout = 0; } catch { }
+            return ms.Length == 0 ? null : ms.ToArray();
         }
 
         void Pump(Stream from, Stream to, string dir, Log log)

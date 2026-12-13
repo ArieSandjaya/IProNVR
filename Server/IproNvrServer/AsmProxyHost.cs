@@ -15,12 +15,12 @@ namespace IproNvrServer
     /// </summary>
     public class AsmProxyHost
     {
-        readonly Store store; readonly ServerConfig cfg;
+        readonly Store store; readonly ServerConfig cfg; readonly MediaMtxRelay relay;
         readonly List<AsmProbe.TlsProxy> proxies = new List<AsmProbe.TlsProxy>();
         X509Certificate2 cert; string signature = ""; Timer timer; bool stopped;
         readonly object lk = new object();
 
-        public AsmProxyHost(Store s, ServerConfig c) { store = s; cfg = c; }
+        public AsmProxyHost(Store s, ServerConfig c, MediaMtxRelay r) { store = s; cfg = c; relay = r; }
 
         public void Start()
         {
@@ -29,7 +29,7 @@ namespace IproNvrServer
             timer = new Timer(delegate { try { Reload(); } catch (Exception ex) { Log.Write("ASM300 proxy: " + ex.Message); } }, null, 15000, 15000);
         }
 
-        sealed class Route { public string Name, Listen, Nvr; public int Plain; }
+        sealed class Route { public string Name, Listen, Nvr, Host; public int Plain, Port; }
 
         List<Route> Routes()
         {
@@ -46,9 +46,18 @@ namespace IproNvrServer
                 int port = 443, plain = 80, rp;
                 if (!int.TryParse(Str(r, "port"), out rp) || rp <= 0) rp = 80;
                 if (Str(r, "use_https") == "1") port = rp; else plain = rp;
-                list.Add(new Route { Name = Str(r, "name"), Listen = listen, Nvr = host + ":" + port, Plain = plain });
+                list.Add(new Route { Name = Str(r, "name"), Listen = listen, Nvr = host + ":" + port, Plain = plain, Host = host, Port = rp });
             }
             return list;
+        }
+
+        // RTSP URL of the relay's substream for camera <cam> of this NVR; null = leave the live view to the NVR
+        string SwapUrl(Route r, int cam)
+        {
+            if (relay == null || !relay.Running || !cfg.AsmSwapCams.Contains(cam)) return null;
+            string path = MediaMtxRelay.PathName(r.Host, r.Port, cam, false);
+            if (!relay.HasPath(path)) return null;
+            return "rtsp://" + Uri.EscapeDataString(relay.ViewUser ?? "") + ":" + Uri.EscapeDataString(relay.ViewPass ?? "") + "@127.0.0.1:" + relay.RtspPort + "/" + path;
         }
 
         static string Str(Row r, string k) { object o; return r.TryGetValue(k, out o) && o != null ? Convert.ToString(o) : ""; }
@@ -61,7 +70,7 @@ namespace IproNvrServer
                 List<Route> routes = Routes();
                 var sb = new StringBuilder();
                 foreach (Route r in routes) sb.Append(r.Listen).Append('>').Append(r.Nvr).Append('/').Append(r.Plain).Append(';');
-                sb.Append(cfg.AsmProxyLog ? "log" : "nolog");
+                sb.Append(cfg.AsmProxyLog ? "log" : "nolog").Append(";swap=").Append(string.Join(",", cfg.AsmSwapCams.ConvertAll(delegate(int i) { return i.ToString(); }).ToArray()));
                 if (sb.ToString() == signature) return;
                 signature = sb.ToString();
                 foreach (var p in proxies) p.Stop();
@@ -81,6 +90,11 @@ namespace IproNvrServer
                     {
                         var p = new AsmProbe.TlsProxy(r.Listen, r.Nvr, r.Plain, cfg.AsmProxyLog ? Path.Combine(dir, "logs") : null, false, cfg.AsmProxyLogMaxMb,
                             cert, delegate(string s) { Log.Write("ASM300 proxy: " + s); });
+                        if (cfg.AsmSwapCams != null && cfg.AsmSwapCams.Count > 0)
+                        {
+                            Route rt = r;
+                            p.Swap = delegate(int cam, string comp) { return SwapUrl(rt, cam); };
+                        }
                         p.Start();
                         proxies.Add(p);
                         Log.Write("ASM300 proxy started: " + p.Name + (string.IsNullOrEmpty(r.Name) ? "" : "  (" + r.Name + ")") + (cfg.AsmProxyLog ? "  [logging to " + Path.Combine(dir, "logs") + "]" : ""));

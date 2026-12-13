@@ -30,6 +30,7 @@ namespace IproNvrServer
         public string Status = "Relay belum dijalankan";
         public bool Running;
         public int Paths { get { lock (lk) return applied.Count; } }
+        public bool HasPath(string name) { lock (lk) return applied.ContainsKey(name); }
         public string ViewUser, ViewPass;
         public int RtspPort = 8554;
         const int ApiPort = 9997;

@@ -22,6 +22,7 @@
     <Compile Include="..\..\StreamProbe.cs" Link="Shared\StreamProbe.cs" />
     <Compile Include="..\..\BrandCgi.cs" Link="Shared\BrandCgi.cs" />
     <Compile Include="..\..\Tools\AsmProbe\ProxyCore.cs" Link="Shared\ProxyCore.cs" />
+    <Compile Include="..\..\Tools\AsmProbe\LiveSwap.cs" Link="Shared\LiveSwap.cs" />
   </ItemGroup>
 
   <ItemGroup>
