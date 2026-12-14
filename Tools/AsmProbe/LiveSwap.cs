@@ -54,8 +54,9 @@ namespace AsmProbe
             }
             if (log != null) log.Line("# swap CAM " + cam + ": live view served from the relay (" + rc.Describe() + ")");
             say("CAM " + cam + " for " + who + ": live view from the relay (" + rc.Describe() + ")");
+            DateTime t0 = DateTime.UtcNow;
             try { Run(client, rc, cam, log); }
-            catch (Exception ex) { if (log != null) log.Line("# swap CAM " + cam + " ended: " + ex.GetBaseException().Message); }
+            catch (Exception ex) { if (log != null) log.Line("# swap CAM " + cam + " ended after " + (DateTime.UtcNow - t0).TotalSeconds.ToString("0.0") + " s: " + ex.GetBaseException().Message); }
             finally { rc.Dispose(); }
             return true;
         }
@@ -67,7 +68,19 @@ namespace AsmProbe
             ushort seq = (ushort)(DateTime.UtcNow.Ticks & 0x7fff);
             bool havePkt = false, started = false; uint curTs = 0; long frames = 0, pkts = 0;
             DateTime t0 = DateTime.UtcNow;
-            byte[] pt = new byte[2048];
+            bool inject = false; List<string> sent = new List<string>();
+            Action<byte[]> put = delegate(byte[] pk)
+            {
+                if (sent.Count < 16)
+                {
+                    int o2 = 12; if ((pk[0] & 0x10) != 0) o2 += 4 + 4 * ((pk[o2 + 2] << 8) | pk[o2 + 3]);
+                    int nt = pk[o2] & 0x1f;
+                    sent.Add("nal " + nt + (nt == 28 ? "/" + (pk[o2 + 1] & 0x1f) : "") + " len " + pk.Length + ((pk[0] & 0x10) != 0 ? " ext" : "") + ((pk[1] & 0x80) != 0 ? " M" : ""));
+                    if (sent.Count == 16 && log != null) log.Line("# swap CAM " + cam + ": first packets sent: " + string.Join("; ", sent.ToArray()));
+                }
+                Part(client, pk);
+            };
+            if (log != null) log.Line("# swap CAM " + cam + ": SDP sps " + (rc.Sps == null ? "-" : BitConverter.ToString(rc.Sps)) + " pps " + (rc.Pps == null ? "-" : BitConverter.ToString(rc.Pps)));
             while (true)
             {
                 int ch; byte[] d = rc.ReadInterleaved(out ch);
@@ -91,16 +104,21 @@ namespace AsmProbe
                     {
                         if (!key) continue;
                         started = true;
-                        // parameter sets of the SDP first, in case the camera only sends them in the SDP
-                        if (rc.Sps != null) { Part(client, Packet(false, false, 98, ref seq, ts, ssrc, cam, rc.Sps, 0, rc.Sps.Length)); }
-                        if (rc.Pps != null) { Part(client, Packet(false, false, 98, ref seq, ts, ssrc, cam, rc.Pps, 0, rc.Pps.Length)); }
+                        inject = nal != 7 && nal != 24;   // the camera does not send the parameter sets in-band: take them from the SDP
                     }
                     curTs = ts; havePkt = true; frames++;
+                    // like the NX510: every frame starts with an access unit delimiter carrying the header extension
                     byte[] aud = new byte[] { 0x09, 0x30 };
-                    Part(client, Packet(true, false, 98, ref seq, ts, ssrc, cam, aud, 0, 2));
+                    put(Packet(true, false, 98, ref seq, ts, ssrc, cam, aud, 0, 2));
+                    if (inject)
+                    {
+                        inject = false;
+                        if (rc.Sps != null) put(Packet(false, false, 98, ref seq, ts, ssrc, cam, rc.Sps, 0, rc.Sps.Length));
+                        if (rc.Pps != null) put(Packet(false, false, 98, ref seq, ts, ssrc, cam, rc.Pps, 0, rc.Pps.Length));
+                    }
                 }
                 else if (!started) continue;
-                Part(client, Packet(false, marker, 98, ref seq, ts, ssrc, cam, d, o, end - o));
+                put(Packet(false, marker, 98, ref seq, ts, ssrc, cam, d, o, end - o));
                 pkts++;
                 if (log != null && frames == 1 && pkts == 1) log.Line("# swap CAM " + cam + ": first frame sent");
             }
