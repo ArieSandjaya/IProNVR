@@ -81,7 +81,7 @@ namespace AsmProbe
                 if (n % 50 == 1) Prune();
                 log = new Log(Path.Combine(outDir, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + n.ToString("0000") + ".log"));
             }
-            TcpClient up = null;
+            TcpClient up = null; int liveTok = 0;
             try
             {
                 if (log != null) log.Line("# connection " + n + " from " + who + " at " + DateTime.Now.ToString("o"));
@@ -97,7 +97,7 @@ namespace AsmProbe
                     if (log != null) log.Line("# plain HTTP (no TLS) -> " + nvrHost + ":" + plainPort);
                     Stream cps = client.GetStream();
                     byte[] head0 = null;
-                    if (Swap != null) { head0 = ReadHead(client, cps); if (head0 != null && LiveSwap.TryServe(cps, head0, Swap, log, say, who)) return; }
+                    if (Swap != null) { head0 = ReadHead(client, cps); if (head0 != null) { liveTok = LiveSwap.Enter(who, head0); if (LiveSwap.TryServe(cps, head0, Swap, log, say, who)) return; } }
                     up = new TcpClient(); up.Connect(nvrHost, plainPort);
                     Stream ups = up.GetStream();
                     if (head0 != null) { ups.Write(head0, 0, head0.Length); if (log != null) log.Data("ASM300 -> NVR", head0, head0.Length, raw); }
@@ -120,7 +120,7 @@ namespace AsmProbe
                 }
                 if (log != null) log.Line("# client accepted our certificate. protocol=" + cs.SslProtocol);
                 byte[] head1 = null;
-                if (Swap != null) { head1 = ReadHead(client, cs); if (head1 != null && LiveSwap.TryServe(cs, head1, Swap, log, say, who)) return; }
+                if (Swap != null) { head1 = ReadHead(client, cs); if (head1 != null) { liveTok = LiveSwap.Enter(who, head1); if (LiveSwap.TryServe(cs, head1, Swap, log, say, who)) return; } }
                 up = new TcpClient(); up.Connect(nvrHost, nvrPort);
                 SslStream us = new SslStream(up.GetStream(), false, delegate { return true; });
                 us.AuthenticateAsClient(nvrHost, null, SslProtocols.Tls12 | SslProtocols.Tls11 | SslProtocols.Tls, false);
@@ -144,6 +144,7 @@ namespace AsmProbe
             }
             finally
             {
+                LiveSwap.Leave(who, liveTok);
                 try { client.Close(); } catch { }
                 try { if (up != null) up.Close(); } catch { }
                 if (log != null) { log.Line("# closed"); log.Dispose(); }

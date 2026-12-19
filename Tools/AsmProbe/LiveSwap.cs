@@ -21,6 +21,37 @@ namespace AsmProbe
     {
         const string Boundary = "--myboundary";
 
+        // Multiview = more than one live stream of the same ASM300 PC at the same time. ASM300 does not say which layout it shows, so
+        // the proxy counts the live requests (push.cgi START) of each client address, those still waiting for a decision included.
+        static readonly Dictionary<string, List<int>> live = new Dictionary<string, List<int>>();
+        static int liveSeq;
+        /// <summary>After a request arrived, how long to wait for the other cameras of a multiview before deciding (ms).</summary>
+        public static int MultiViewWaitMs = 700;
+
+        static string Ip(string who) { int i = who.LastIndexOf(':'); return i > 0 ? who.Substring(0, i) : who; }
+        static bool IsLiveStart(byte[] head)
+        {
+            string h = Encoding.ASCII.GetString(head, 0, Math.Min(head.Length, 512));
+            return Regex.IsMatch(h, @"^GET\s+/cgi-bin/push\.cgi\?[^\s]*CMD=START", RegexOptions.IgnoreCase);
+        }
+        /// <summary>Registers a live request (0 = the request is not a live start). Call Leave when the connection ends.</summary>
+        public static int Enter(string who, byte[] head)
+        {
+            if (!IsLiveStart(head)) return 0;
+            lock (live)
+            {
+                List<int> l; string ip = Ip(who);
+                if (!live.TryGetValue(ip, out l)) live[ip] = l = new List<int>();
+                int id = ++liveSeq; l.Add(id); return id;
+            }
+        }
+        public static void Leave(string who, int id)
+        {
+            if (id == 0) return;
+            lock (live) { List<int> l; if (live.TryGetValue(Ip(who), out l)) { l.Remove(id); if (l.Count == 0) live.Remove(Ip(who)); } }
+        }
+        static int Active(string who) { lock (live) { List<int> l; return live.TryGetValue(Ip(who), out l) ? l.Count : 0; } }
+
         /// <summary>Handles a "push.cgi ... CMD=START" request. false = not handled (nothing written to the client), pass it on to the NVR.</summary>
         public static bool TryServe(Stream client, byte[] head, SwapResolver resolver, Log log, Action<string> say, string who)
         {
@@ -37,6 +68,14 @@ namespace AsmProbe
             if (comp != "H264") return false;   // only H.264 is repackaged
             string url = resolver(cam, comp);
             if (string.IsNullOrEmpty(url)) return false;
+            // a single camera keeps the NVR's main stream; the relay's substream is only for a multiview
+            Thread.Sleep(MultiViewWaitMs);
+            int n = Active(who);
+            if (n < 2)
+            {
+                if (log != null) log.Line("# swap CAM " + cam + ": single camera view (" + n + " live stream) - the NVR stream is used");
+                return false;
+            }
 
             RtspClient rc = null;
             try

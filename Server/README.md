@@ -78,7 +78,9 @@ camera with `push.cgi?CAM=<n>&CMD=START&COMP=H264`; the answer is a multipart st
 connection. The proxy does not forward that request to the NVR when the relay (MediaMTX) has a **substream** for that camera
 (CAM = channel of the NVR; path `n<host>-<port>-<channel>_s`): it takes the substream from the relay and sends it to ASM300
 in the same format. ASM300 shows the smaller picture at full frame rate. There is nothing to configure: every camera that is
-registered in the relay is served this way. Everything else (login, playback, setup, H.265 requests, cameras without a relay
+registered in the relay is served this way, **but only in a multiview**. ASM300 does not tell which layout it shows, so the proxy waits
+0.7 s after a live request and counts the live streams of that ASM300 PC: two or more = multiview (substream from the relay), one = a single
+camera (main stream from the NVR). Everything else (login, playback, setup, H.265 requests, cameras without a relay
 substream, or the relay not running) still goes to the NVR. The server log says why a camera is still taken from the NVR and, every
 10 s, the picture size, frame rate and bit rate of each swapped camera.
 
