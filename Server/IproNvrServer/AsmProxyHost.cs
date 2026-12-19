@@ -51,12 +51,12 @@ namespace IproNvrServer
             return list;
         }
 
-        // RTSP URL of the relay's substream for camera <cam> of this NVR; null = leave the live view to the NVR
-        string SwapUrl(Route r, int cam)
+        // RTSP URL in the relay for camera <cam> of this NVR: substream (_s) in a multiview, main stream (_m) otherwise; null = leave the live view to the NVR
+        string SwapUrl(Route r, int cam, bool multi)
         {
             if (relay == null || !relay.Running) { SwapWhy(cam, "the relay (MediaMTX) is not running"); return null; }
-            string path = MediaMtxRelay.PathName(r.Host, r.Port, cam, false);
-            if (!relay.HasPath(path)) { SwapWhy(cam, "the relay has no substream path " + path + " (camera " + cam + " of " + r.Host + ":" + r.Port + " is not registered in the relay)"); return null; }
+            string path = MediaMtxRelay.PathName(r.Host, r.Port, cam, !multi);
+            if (!relay.HasPath(path)) { SwapWhy(cam, "the relay has no " + (multi ? "substream" : "main stream") + " path " + path + " (camera " + cam + " of " + r.Host + ":" + r.Port + " is not registered in the relay)"); return null; }
             return "rtsp://" + Uri.EscapeDataString(relay.ViewUser ?? "") + ":" + Uri.EscapeDataString(relay.ViewPass ?? "") + "@127.0.0.1:" + relay.RtspPort + "/" + path;
         }
 
@@ -92,7 +92,7 @@ namespace IproNvrServer
                     try { cert = AsmProbe.ProxyCerts.LoadOrCreate(dir, cfg.AsmProxyCertNames); }
                     catch (Exception ex) { Log.Write("ASM300 proxy: certificate could not be created: " + ex.Message); return; }
                 }
-                Log.Write("ASM300 proxy: live view of every camera that has a substream in the relay (MediaMTX) is served from that substream; other cameras and H.265 come from the NVR");
+                Log.Write("ASM300 proxy: live view of every camera that is in the relay (MediaMTX) is served from the relay: substream in a multiview, main stream for a single camera; other cameras and H.265 come from the NVR");
                 Log.Write("ASM300 proxy: install the CA certificate on every ASM300 PC (Trusted Root Certification Authorities). Download: http://<this server>:" + cfg.Port + "/asm-ca.cer  (file: " + AsmProbe.ProxyCerts.CaFile(dir) + ")");
                 foreach (Route r in routes)
                 {
@@ -101,7 +101,7 @@ namespace IproNvrServer
                         var p = new AsmProbe.TlsProxy(r.Listen, r.Nvr, r.Plain, cfg.AsmProxyLog ? Path.Combine(dir, "logs") : null, false, cfg.AsmProxyLogMaxMb,
                             cert, delegate(string s) { Log.Write("ASM300 proxy: " + s); });
                         Route rt = r;
-                        p.Swap = delegate(int cam, string comp) { return SwapUrl(rt, cam); };
+                        p.Swap = delegate(int cam, string comp, bool multi) { return SwapUrl(rt, cam, multi); };
                         p.Start();
                         proxies.Add(p);
                         Log.Write("ASM300 proxy started: " + p.Name + (string.IsNullOrEmpty(r.Name) ? "" : "  (" + r.Name + ")") + (cfg.AsmProxyLog ? "  [logging to " + Path.Combine(dir, "logs") + "]" : ""));

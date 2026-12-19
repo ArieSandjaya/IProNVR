@@ -14,8 +14,8 @@ using System.Threading;
 
 namespace AsmProbe
 {
-    /// <summary>Returns the RTSP URL (with login) that replaces the live view of camera <paramref name="cam"/>, or null to leave it to the NVR.</summary>
-    public delegate string SwapResolver(int cam, string comp);
+    /// <summary>Returns the RTSP URL (with login) that replaces the live view of camera <paramref name="cam"/> (substream in a multiview, main stream otherwise), or null to leave it to the NVR.</summary>
+    public delegate string SwapResolver(int cam, string comp, bool multiview);
 
     static class LiveSwap
     {
@@ -66,16 +66,13 @@ namespace AsmProbe
             Match mp = Regex.Match(q, @"(^|&)COMP=(\w+)", RegexOptions.IgnoreCase);
             string comp = mp.Success ? mp.Groups[2].Value.ToUpperInvariant() : "H264";
             if (comp != "H264") return false;   // only H.264 is repackaged
-            string url = resolver(cam, comp);
-            if (string.IsNullOrEmpty(url)) return false;
-            // a single camera keeps the NVR's main stream; the relay's substream is only for a multiview
+            // ASM300 does not say which layout it shows: wait for the other cameras of a multiview, then count the live streams of this PC
             Thread.Sleep(MultiViewWaitMs);
             int n = Active(who);
-            if (n < 2)
-            {
-                if (log != null) log.Line("# swap CAM " + cam + ": single camera view (" + n + " live stream) - the NVR stream is used");
-                return false;
-            }
+            bool multi = n >= 2;
+            string url = resolver(cam, comp, multi);
+            if (string.IsNullOrEmpty(url)) return false;
+            if (log != null) log.Line("# swap CAM " + cam + ": " + (multi ? "multiview (" + n + " live streams) - substream" : "single camera view - main stream") + " from the relay");
 
             RtspClient rc = null;
             try
