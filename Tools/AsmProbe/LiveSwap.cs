@@ -55,13 +55,13 @@ namespace AsmProbe
             if (log != null) log.Line("# swap CAM " + cam + ": live view served from the relay (" + rc.Describe() + ")");
             say("CAM " + cam + " for " + who + ": live view from the relay (" + rc.Describe() + ")");
             DateTime t0 = DateTime.UtcNow;
-            try { Run(client, rc, cam, log); }
+            try { Run(client, rc, cam, log, say); }
             catch (Exception ex) { if (log != null) log.Line("# swap CAM " + cam + " ended after " + (DateTime.UtcNow - t0).TotalSeconds.ToString("0.0") + " s: " + ex.GetBaseException().Message); }
             finally { rc.Dispose(); }
             return true;
         }
 
-        static void Run(Stream client, RtspClient rc, int cam, Log log)
+        static void Run(Stream client, RtspClient rc, int cam, Log log, Action<string> say)
         {
             Send(client, "HTTP/1.1 200 OK\r\nConnection: Close\r\nCache-Control: no-cache\r\nContent-type: multipart/x-mixed-replace; boundary=" + Boundary + "\r\n\r\n" + Boundary + "\r\n");
             uint ssrc = 0x41000000u | (uint)(cam & 0xffff);
@@ -69,6 +69,8 @@ namespace AsmProbe
             bool havePkt = false, started = false; uint curTs = 0; long frames = 0, pkts = 0;
             DateTime t0 = DateTime.UtcNow;
             bool inject = false; List<string> sent = new List<string>();
+            // statistics every 10 s: real frame rate, bit rate, longest gap between two frames, picture size from the SPS
+            DateTime stT = DateTime.UtcNow, lastFrame = DateTime.UtcNow; long stFrames = 0, stBytes = 0; double maxGap = 0; string size = rc.Sps != null ? SpsSize(rc.Sps) : "?";
             Action<byte[]> put = delegate(byte[] pk)
             {
                 if (sent.Count < 16)
@@ -78,7 +80,7 @@ namespace AsmProbe
                     sent.Add("nal " + nt + (nt == 28 ? "/" + (pk[o2 + 1] & 0x1f) : "") + " len " + pk.Length + ((pk[0] & 0x10) != 0 ? " ext" : "") + ((pk[1] & 0x80) != 0 ? " M" : ""));
                     if (sent.Count == 16 && log != null) log.Line("# swap CAM " + cam + ": first packets sent: " + string.Join("; ", sent.ToArray()));
                 }
-                Part(client, pk);
+                Part(client, pk); stBytes += pk.Length;
             };
             if (log != null) log.Line("# swap CAM " + cam + ": SDP sps " + (rc.Sps == null ? "-" : BitConverter.ToString(rc.Sps)) + " pps " + (rc.Pps == null ? "-" : BitConverter.ToString(rc.Pps)));
             while (true)
@@ -95,6 +97,7 @@ namespace AsmProbe
                 bool marker = (d[1] & 0x80) != 0;
                 uint ts = (uint)((d[4] << 24) | (d[5] << 16) | (d[6] << 8) | d[7]);
                 int nal = d[o] & 0x1f;
+                if (nal == 7 && size == "?" && end - o > 4) { byte[] sp = new byte[end - o]; Buffer.BlockCopy(d, o, sp, 0, sp.Length); size = SpsSize(sp); }
                 bool newFrame = !havePkt || ts != curTs;
                 if (newFrame)
                 {
@@ -106,7 +109,15 @@ namespace AsmProbe
                         started = true;
                         inject = nal != 7 && nal != 24;   // the camera does not send the parameter sets in-band: take them from the SDP
                     }
-                    curTs = ts; havePkt = true; frames++;
+                    curTs = ts; havePkt = true; frames++; stFrames++;
+                    DateTime now = DateTime.UtcNow; double gap = (now - lastFrame).TotalSeconds; if (stFrames > 1 && gap > maxGap) maxGap = gap; lastFrame = now;
+                    if ((now - stT).TotalSeconds >= 10)
+                    {
+                        double sec = (now - stT).TotalSeconds;
+                        string msg = "live swap CAM " + cam + ": " + size + ", " + (stFrames / sec).ToString("0.0") + " fps, " + (stBytes * 8 / sec / 1000).ToString("0") + " kbit/s, longest gap " + (maxGap * 1000).ToString("0") + " ms";
+                        say(msg); if (log != null) log.Line("# " + msg);
+                        stT = now; stFrames = 0; stBytes = 0; maxGap = 0;
+                    }
                     // like the NX510: every frame starts with an access unit delimiter carrying the header extension
                     byte[] aud = new byte[] { 0x09, 0x30 };
                     put(Packet(true, false, 98, ref seq, ts, ssrc, cam, aud, 0, 2));
@@ -123,6 +134,35 @@ namespace AsmProbe
                 if (log != null && frames == 1 && pkts == 1) log.Line("# swap CAM " + cam + ": first frame sent");
             }
             if (log != null) log.Line("# swap CAM " + cam + ": " + frames + " frames, " + pkts + " packets in " + (int)(DateTime.UtcNow - t0).TotalSeconds + " s");
+        }
+
+        // "WxH profile N" of an H.264 SPS NAL (with its NAL header byte); "?" if it cannot be read
+        static string SpsSize(byte[] nal)
+        {
+            try
+            {
+                List<byte> r = new List<byte>();
+                for (int i = 1; i < nal.Length; i++) { if (i + 2 < nal.Length && nal[i] == 0 && nal[i + 1] == 0 && nal[i + 2] == 3) { r.Add(0); r.Add(0); i += 2; } else r.Add(nal[i]); }
+                byte[] b = r.ToArray(); int p = 0;
+                Func<int, int> u = delegate(int n) { int v = 0; for (int k = 0; k < n; k++) { v = (v << 1) | ((b[p >> 3] >> (7 - (p & 7))) & 1); p++; } return v; };
+                Func<int> ue = delegate() { int z = 0; while (u(1) == 0) z++; return (1 << z) - 1 + (z > 0 ? u(z) : 0); };
+                Func<int> se = delegate() { int k = ue(); return (k & 1) != 0 ? (k + 1) / 2 : -(k / 2); };
+                int prof = u(8); u(8); u(8); ue();
+                if (prof == 100 || prof == 110 || prof == 122 || prof == 244 || prof == 44 || prof == 83 || prof == 86 || prof == 118 || prof == 128)
+                {
+                    int c = ue(); if (c == 3) u(1); ue(); ue(); u(1);
+                    if (u(1) != 0) for (int i = 0; i < (c != 3 ? 8 : 12); i++) if (u(1) != 0) { int sz = i < 6 ? 16 : 64, last = 8, next = 8; for (int j = 0; j < sz; j++) { if (next != 0) next = (last + se() + 256) % 256; last = next == 0 ? last : next; } }
+                }
+                ue(); int poc = ue();
+                if (poc == 0) ue(); else if (poc == 1) { u(1); se(); se(); int n = ue(); for (int i = 0; i < n; i++) se(); }
+                ue(); u(1); int w = ue() + 1, h = ue() + 1, fm = u(1);
+                if (fm == 0) u(1);
+                u(1); int L = 0, R = 0, T = 0, B = 0;
+                if (u(1) != 0) { L = ue(); R = ue(); T = ue(); B = ue(); }
+                int width = w * 16 - 2 * (L + R), height = (2 - fm) * h * 16 - 2 * (T + B) * (2 - fm);
+                return width + "x" + height + " profile " + prof;
+            }
+            catch (Exception) { return "?"; }
         }
 
         // one RTP packet in the NX510 layout; withExt = header extension (profile 0, 7 words): camera, constant, unix time
