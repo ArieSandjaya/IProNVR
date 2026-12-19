@@ -41,6 +41,7 @@ namespace IproNvrServer
 
         public static string Dir { get { return AppDomain.CurrentDomain.BaseDirectory; } }
 
+        public static string LoadError;   // set when server.json exists but cannot be read (all settings are then the defaults)
         public static ServerConfig Load()
         {
             string p = Path.Combine(Dir, "server.json");
@@ -48,7 +49,7 @@ namespace IproNvrServer
             ServerConfig c = new ServerConfig();
             if (File.Exists(p))
             {
-                try { c = js.Deserialize<ServerConfig>(File.ReadAllText(p)); } catch (Exception ex) { Console.WriteLine("server.json rusak: " + ex.Message); }
+                try { c = js.Deserialize<ServerConfig>(File.ReadAllText(p)); } catch (Exception ex) { LoadError = ex.Message; Console.WriteLine("server.json rusak: " + ex.Message); }
             }
             else
             {
@@ -154,6 +155,7 @@ namespace IproNvrServer
             ServerConfig cfg = ServerConfig.Load();
             Log.Init(cfg.DataDir);
             Audit.Init(cfg.DataDir);
+            if (ServerConfig.LoadError != null) Log.Write("server.json (" + Path.Combine(ServerConfig.Dir, "server.json") + ") is NOT valid JSON and was ignored - all settings are the defaults: " + ServerConfig.LoadError);
             store = new Store(cfg.DataDir);
             if (!store.HasAdmin())
             {

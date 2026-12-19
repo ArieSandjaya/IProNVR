@@ -54,10 +54,20 @@ namespace IproNvrServer
         // RTSP URL of the relay's substream for camera <cam> of this NVR; null = leave the live view to the NVR
         string SwapUrl(Route r, int cam)
         {
-            if (relay == null || !relay.Running || !cfg.AsmSwapCams.Contains(cam)) return null;
+            if (!cfg.AsmSwapCams.Contains(cam)) return null;
+            if (relay == null || !relay.Running) { SwapWhy(cam, "the relay (MediaMTX) is not running"); return null; }
             string path = MediaMtxRelay.PathName(r.Host, r.Port, cam, false);
-            if (!relay.HasPath(path)) return null;
+            if (!relay.HasPath(path)) { SwapWhy(cam, "the relay has no substream path " + path + " (camera " + cam + " of " + r.Host + ":" + r.Port + " is not registered in the relay)"); return null; }
             return "rtsp://" + Uri.EscapeDataString(relay.ViewUser ?? "") + ":" + Uri.EscapeDataString(relay.ViewPass ?? "") + "@127.0.0.1:" + relay.RtspPort + "/" + path;
+        }
+
+        readonly Dictionary<string, DateTime> whyAt = new Dictionary<string, DateTime>();
+        // says why a camera of AsmSwapCams is still taken from the NVR (at most once a minute per reason)
+        void SwapWhy(int cam, string why)
+        {
+            string k = cam + why; DateTime t;
+            lock (whyAt) { if (whyAt.TryGetValue(k, out t) && (DateTime.UtcNow - t).TotalSeconds < 60) return; whyAt[k] = DateTime.UtcNow; }
+            Log.Write("ASM300 proxy: live swap CAM " + cam + " not used: " + why + " - the NVR stream is used");
         }
 
         static string Str(Row r, string k) { object o; return r.TryGetValue(k, out o) && o != null ? Convert.ToString(o) : ""; }
@@ -83,6 +93,7 @@ namespace IproNvrServer
                     try { cert = AsmProbe.ProxyCerts.LoadOrCreate(dir, cfg.AsmProxyCertNames); }
                     catch (Exception ex) { Log.Write("ASM300 proxy: certificate could not be created: " + ex.Message); return; }
                 }
+                Log.Write("ASM300 proxy: live swap " + (cfg.AsmSwapCams != null && cfg.AsmSwapCams.Count > 0 ? "on for CAM " + string.Join(", ", cfg.AsmSwapCams.ConvertAll(delegate(int i) { return i.ToString(); }).ToArray()) + " (live view from the relay substream)" : "off (\"AsmSwapCams\" is empty or missing in server.json)"));
                 Log.Write("ASM300 proxy: install the CA certificate on every ASM300 PC (Trusted Root Certification Authorities). Download: http://<this server>:" + cfg.Port + "/asm-ca.cer  (file: " + AsmProbe.ProxyCerts.CaFile(dir) + ")");
                 foreach (Route r in routes)
                 {
