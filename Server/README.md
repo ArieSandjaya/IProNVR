@@ -75,11 +75,12 @@ readable messages to `data\asmproxy\logs`, one file per connection, passwords ma
 
 **Live view from the relay (E-series cameras at 1 fps in multiview).** ASM300 asks the NVR for the live picture of each
 camera with `push.cgi?CAM=<n>&CMD=START&COMP=H264`; the answer is a multipart stream of RTP packets over the same
-connection. With `"AsmSwapCams": [7, 8]` in `server.json` the proxy does not forward that request for the listed camera
-numbers (CAM = channel of the NVR) but takes the camera's **substream** from the relay (MediaMTX, path `n<host>-<port>-<channel>_s`)
-and sends it to ASM300 in the same format. Everything else (login, playback, setup) still goes to the NVR. If the relay has no
-such path, or is not running, the NVR stream is used as before. H.265 requests are always left to the NVR. Restart the service
-after changing the list (it is read when the proxy starts).
+connection. The proxy does not forward that request to the NVR when the relay (MediaMTX) has a **substream** for that camera
+(CAM = channel of the NVR; path `n<host>-<port>-<channel>_s`): it takes the substream from the relay and sends it to ASM300
+in the same format. ASM300 shows the smaller picture at full frame rate. There is nothing to configure: every camera that is
+registered in the relay is served this way. Everything else (login, playback, setup, H.265 requests, cameras without a relay
+substream, or the relay not running) still goes to the NVR. The server log says why a camera is still taken from the NVR and, every
+10 s, the picture size, frame rate and bit rate of each swapped camera.
 
 **Certificate.** ASM300 refuses an untrusted certificate ("The security certificate presented by this device was not issued by
 a trusted certificate authority"). The server therefore creates a small local CA once in `data\\asmproxy` and signs the proxy

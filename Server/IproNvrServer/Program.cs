@@ -35,9 +35,6 @@ namespace IproNvrServer
         public bool AsmProxyLog = false;    // true = write the readable (decrypted) messages to data\asmproxy\logs (passwords masked), for analysis
         public List<string> AsmProxyCertNames = new List<string>();   // extra host names / IPs to put in the proxy certificate (all IPs of this PC are added automatically)
         public int AsmProxyLogMaxMb = 200;  // log folder limit; the oldest files are deleted
-        // Camera numbers (CAM= in ASM300 = channel of the NVR) whose live view is taken from the relay's substream instead of the NVR
-        // main stream (E-series cameras that ASM300 shows at 1 fps in multiview). Empty = off. Needs the relay (MediaMTX).
-        public List<int> AsmSwapCams = new List<int>();
 
         public static string Dir { get { return AppDomain.CurrentDomain.BaseDirectory; } }
 
