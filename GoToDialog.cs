@@ -5,12 +5,11 @@ using System.Windows.Forms;
 
 namespace IproNvrTool
 {
-    /// <summary>Dialog "Go to": kalender dan daftar jam selalu terlihat (tanpa klik dropdown), kotak teks untuk mengetik waktu persis,
+    /// <summary>Dialog "Go to": kalender dan daftar jam dan menit (terpisah) selalu terlihat (tanpa klik dropdown), kotak teks untuk mengetik waktu persis,
     /// tombol Today / Time Now / Done. Pilih tanggal dan jam dengan dua klik, tanpa membuka popup.</summary>
     public static class GoToDialog
     {
         const string Fmt = "yyyy/MM/dd HH:mm:ss";
-        const int StepMin = 10;
 
         /// <summary>true bila dikonfirmasi; result = waktu pilihan.</summary>
         public static bool Show(IWin32Window owner, string title, DateTime initial, out DateTime result)
@@ -34,16 +33,24 @@ namespace IproNvrTool
                 cal.SetBounds(Asm.S(10), Asm.S(46), Asm.S(265), Asm.S(237));
                 f.Controls.Add(cal);
 
-                var lst = new ListBox();
-                lst.SetBounds(Asm.S(284), Asm.S(46), Asm.S(136), Asm.S(237));
-                lst.Font = Asm.F(11f, false); lst.BackColor = Asm.Panel; lst.ForeColor = Asm.Text; lst.BorderStyle = BorderStyle.FixedSingle; lst.Tag = "nostyle";
-                lst.IntegralHeight = false;
-                for (int m = 0; m < 24 * 60; m += StepMin)
+                // jam dan menit dipilih terpisah: dua daftar yang selalu terlihat
+                Func<string, ListBox> mk = delegate(string tag)
                 {
-                    int h = m / 60, mm = m % 60;
-                    lst.Items.Add(h24 ? h.ToString("00") + ":" + mm.ToString("00") : (h % 12 == 0 ? 12 : h % 12) + ":" + mm.ToString("00") + " " + (h < 12 ? "AM" : "PM"));
-                }
-                f.Controls.Add(lst);
+                    var l = new ListBox();
+                    l.Font = Asm.F(11f, false); l.BackColor = Asm.Panel; l.ForeColor = Asm.Text; l.BorderStyle = BorderStyle.FixedSingle; l.Tag = "nostyle";
+                    l.IntegralHeight = false;
+                    return l;
+                };
+                var lstH = mk("h"); var lstM = mk("m");
+                lstH.SetBounds(Asm.S(310), Asm.S(70), Asm.S(52), Asm.S(213));
+                lstM.SetBounds(Asm.S(368), Asm.S(70), Asm.S(52), Asm.S(213));
+                for (int h = 0; h < 24; h++) lstH.Items.Add(h24 ? h.ToString("00") : (h % 12 == 0 ? 12 : h % 12) + (h < 12 ? " AM" : " PM"));
+                for (int m = 0; m < 60; m++) lstM.Items.Add(m.ToString("00"));
+                if (!h24) { lstH.SetBounds(Asm.S(298), Asm.S(70), Asm.S(70), Asm.S(213)); lstM.SetBounds(Asm.S(374), Asm.S(70), Asm.S(46), Asm.S(213)); }
+                var hh = new Label { Text = "Hour", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Asm.Muted, Tag = "nostyle" };
+                var hm = new Label { Text = "Minute", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Asm.Muted, Tag = "nostyle" };
+                hh.SetBounds(lstH.Left, Asm.S(46), lstH.Width, Asm.S(22)); hm.SetBounds(lstM.Left, Asm.S(46), lstM.Width, Asm.S(22));
+                f.Controls.Add(hh); f.Controls.Add(hm); f.Controls.Add(lstH); f.Controls.Add(lstM);
 
                 var today = new Button { Text = "Today" }; var now = new Button { Text = "Time Now" }; var done = new Button { Text = "Done", DialogResult = DialogResult.OK };
                 today.SetBounds(Asm.S(10), Asm.S(294), Asm.S(100), Asm.S(34));
@@ -58,19 +65,21 @@ namespace IproNvrTool
                     busy = true;
                     if (!tb.Focused) tb.Text = cur.ToString(Fmt, CultureInfo.InvariantCulture);
                     cal.Value = cur.Date;
-                    int idx = (cur.Hour * 60 + cur.Minute) / StepMin;
-                    if (lst.SelectedIndex != idx) lst.SelectedIndex = idx;
+                    if (lstH.SelectedIndex != cur.Hour) lstH.SelectedIndex = cur.Hour;
+                    if (lstM.SelectedIndex != cur.Minute) lstM.SelectedIndex = cur.Minute;
                     busy = false;
                 };
                 refresh();
                 cal.ValueChanged += delegate { if (busy) return; cur = cal.Value.Date + cur.TimeOfDay; refresh(); };
-                lst.SelectedIndexChanged += delegate
+                lstH.SelectedIndexChanged += delegate
                 {
-                    if (busy || lst.SelectedIndex < 0) return;
-                    int m = lst.SelectedIndex * StepMin;
-                    // jam/menit dari daftar; detik ikut daftar hanya bila menit berubah
-                    if (cur.Hour * 60 + cur.Minute != m) cur = cur.Date.AddMinutes(m);
-                    refresh();
+                    if (busy || lstH.SelectedIndex < 0) return;
+                    cur = cur.Date.AddHours(lstH.SelectedIndex).AddMinutes(cur.Minute); refresh();
+                };
+                lstM.SelectedIndexChanged += delegate
+                {
+                    if (busy || lstM.SelectedIndex < 0) return;
+                    cur = cur.Date.AddHours(cur.Hour).AddMinutes(lstM.SelectedIndex); refresh();
                 };
                 tb.TextChanged += delegate
                 {
@@ -78,13 +87,13 @@ namespace IproNvrTool
                     DateTime t;
                     if (DateTime.TryParseExact(tb.Text.Trim(), Fmt, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) || DateTime.TryParse(tb.Text.Trim(), out t))
                     {
-                        cur = t; busy = true; cal.Value = cur.Date; lst.SelectedIndex = (cur.Hour * 60 + cur.Minute) / StepMin; busy = false;
+                        cur = t; busy = true; cal.Value = cur.Date; lstH.SelectedIndex = cur.Hour; lstM.SelectedIndex = cur.Minute; busy = false;
                     }
                 };
                 tb.Leave += delegate { refresh(); };
                 today.Click += delegate { cur = DateTime.Today + cur.TimeOfDay; tb.Parent.Focus(); refresh(); };
                 now.Click += delegate { DateTime n = DateTime.Now; cur = cur.Date + n.TimeOfDay; tb.Parent.Focus(); refresh(); };
-                f.Shown += delegate { lst.TopIndex = Math.Max(0, lst.SelectedIndex - 4); done.Focus(); };
+                f.Shown += delegate { lstH.TopIndex = Math.Max(0, lstH.SelectedIndex - 4); lstM.TopIndex = Math.Max(0, lstM.SelectedIndex - 4); done.Focus(); };
 
                 if (f.ShowDialog(owner) != DialogResult.OK) { result = initial; return false; }
                 f.ActiveControl = null;
