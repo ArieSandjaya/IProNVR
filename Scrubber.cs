@@ -865,12 +865,7 @@ namespace IproNvrTool
         void GoTo()
         {
             DateTime to;
-            using (Form f = Dialog("Go to", Asm.S(110), "Go"))
-            {
-                DateTimePicker dt = Picker(f, Asm.S(18), pos ?? DateTime.Now);
-                if (f.ShowDialog(FindForm()) != DialogResult.OK) return;
-                to = dt.Value;
-            }
+            if (!GoToDialog.Show(FindForm(), "Go to", pos ?? DateTime.Now, out to)) return;
             JumpTo(to);
         }
 
