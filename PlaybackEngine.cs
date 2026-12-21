@@ -212,6 +212,8 @@ namespace IproNvrTool
             ffStep = 1;
             DateTime t = utc;
             reqUtc = utc;
+            Flush();       // gambar posisi lama berhenti sekarang, tidak menulis ulang waktu tampil
+            SetShown(t);   // sampai data baru tiba, bar waktu tetap di posisi yang diminta (bukan kembali ke gambar lama saat NVR lambat menjawab)
             lock (channels) foreach (int c0 in channels) ChStatus(c0, "Waiting for playback data " + Asm.FormatTime(t.ToLocalTime()) + "...");
             worker.Post(delegate
             {
