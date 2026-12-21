@@ -1193,14 +1193,20 @@ namespace IproNvrTool
             lblMsg.BringToFront();
         }
 
-        public void ShowFrame(byte[] jpg)
+        public void ShowFrame(byte[] jpg) { ShowFrame(jpg, null); }
+
+        /// <summary>pre = gambar yang sudah di-decode di thread lain (milik sel ini mulai sekarang); null = decode di sini.</summary>
+        public void ShowFrame(byte[] jpg, Image pre)
         {
-            if (Pic == null || jpg == null) return;
+            if (Pic == null || jpg == null) { if (pre != null) pre.Dispose(); return; }
             if (lblMsg != null && lblMsg.Visible) lblMsg.Visible = false;
             LastJpeg = jpg;
-            Image img;
-            try { img = Ui.DecodeImage(jpg); } // salinan mandiri: Bitmap dari MemoryStream yang ditutup bisa gagal digambar
-            catch { return; }
+            Image img = pre;
+            if (img == null)
+            {
+                try { img = Ui.DecodeImage(jpg); } // salinan mandiri: Bitmap dari MemoryStream yang ditutup bisa gagal digambar
+                catch { return; }
+            }
             if (FishFilter)
             {
                 Image d = null;
