@@ -204,6 +204,18 @@ namespace IproNvrTool
             appliers.Add(delegate { if (c.SelectedItem != null) set((string)c.SelectedItem); });
         }
 
+        /// <summary>Daftar pilihan yang boleh juga diketik bebas.</summary>
+        public void ComboFree(string label, string[] items, string value, Action<string> set, string tip)
+        {
+            var c = new ComboBox();
+            c.DropDownStyle = ComboBoxStyle.DropDown;
+            c.Items.AddRange(items);
+            c.Text = value;
+            c.Width = Asm.S(200);
+            Row(label, c, tip);
+            appliers.Add(delegate { set(c.Text.Trim()); });
+        }
+
         public void Button(string label, string text, EventHandler click)
         {
             var b = new Button();
@@ -271,8 +283,12 @@ namespace IproNvrTool
             p.Heading("Display");
             p.Text("Application title", s.AppTitle, delegate(string v) { s.AppTitle = v.Trim(); }, "Large text in the top-left corner and the window title. Empty = IPRONVR Series.");
             p.Text("Subtitle", s.AppSubtitle, delegate(string v) { s.AppSubtitle = v.Trim(); }, "Small text above the title. May be left empty.");
-            p.Combo("Display magnification (%)", new string[] { "75", "100", "125", "150", "175", "200" }, s.AsmMagnification.ToString(),
-                delegate(string v) { s.AsmMagnification = int.Parse(v); }, "Takes effect after the application is reopened.");
+            p.ComboFree("Display magnification (%)", new string[] { "75", "100", "125", "150", "175", "200" }, s.AsmMagnification.ToString(),
+                delegate(string v)
+                {
+                    int n;
+                    if (int.TryParse(v.TrimEnd('%', ' '), out n)) s.AsmMagnification = Math.Max(50, Math.Min(400, n));
+                }, "Pick a value or type any number from 50 to 400. Takes effect after the application is reopened.");
             p.Combo("Date format", new string[] { "yyyy/MM/dd", "dd/MM/yyyy", "MM/dd/yyyy" }, s.DateFormat, delegate(string v) { s.DateFormat = v; }, null);
             p.Check("24-hour clock", s.Time24h, delegate(bool v) { s.Time24h = v; }, null);
             p.Combo("Title in image area", new string[] { "Full (NVR, camera, fps)", "Camera name only", "Hidden" },

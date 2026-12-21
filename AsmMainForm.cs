@@ -574,6 +574,16 @@ namespace IproNvrTool
                 });
                 it.Checked = AppSettings.Current.AsmMagnification == p;
             }
+            Asm.Sub(mag, "Other...", delegate
+            {
+                string v = Ui.Ask("Display magnification", "Percent (50 - 400)", AppSettings.Current.AsmMagnification.ToString());
+                int n;
+                if (v == null || !int.TryParse(v.Trim().TrimEnd('%', ' '), out n)) return;
+                n = Math.Max(50, Math.Min(400, n));
+                AppSettings.Current.AsmMagnification = n;
+                try { AppSettings.Current.Save(); } catch { }
+                MessageBox.Show("Display size " + n + "% applies after you restart the application.");
+            });
             m.Items.Add(mag);
             if (ServerLink.Enabled)
                 Asm.Item(m, "Check for updates from server", delegate
