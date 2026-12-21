@@ -59,19 +59,22 @@ namespace AsmProbe
             Match m = Regex.Match(h, @"^GET\s+/cgi-bin/push\.cgi\?([^\s]*)", RegexOptions.IgnoreCase);
             if (!m.Success) return false;
             string q = m.Groups[1].Value;
+            Match mport = Regex.Match(q, @"(^|&)PORT=(\d+)", RegexOptions.IgnoreCase);
+            int udpPort = mport.Success && !Regex.IsMatch(q, @"(^|&)INTERNETMODE=ON", RegexOptions.IgnoreCase) ? int.Parse(mport.Groups[2].Value) : 0;
+            if (udpPort > 0 && Regex.IsMatch(q, @"(^|&)CMD=STOP(&|$)", RegexOptions.IgnoreCase)) return StopUdp(Ip(who), udpPort, client, log);
             if (!Regex.IsMatch(q, @"(^|&)CMD=START(&|$)", RegexOptions.IgnoreCase)) return false;
             Match mc = Regex.Match(q, @"(^|&)CAM=(\d+)(&|$)", RegexOptions.IgnoreCase);
             if (!mc.Success) return false;
             int cam = int.Parse(mc.Groups[2].Value);
             Match mp = Regex.Match(q, @"(^|&)COMP=(\w+)", RegexOptions.IgnoreCase);
             string comp = mp.Success ? mp.Groups[2].Value.ToUpperInvariant() : "H264";
-            if (comp != "H264") return false;   // only H.264 is repackaged
+            if (comp != "H264") return UdpPassStart(udpPort, who, log, say);   // only H.264 is repackaged
             // ASM300 does not say which layout it shows: wait for the other cameras of a multiview, then count the live streams of this PC
             Thread.Sleep(MultiViewWaitMs);
             int n = Active(who);
             bool multi = n >= 2;
             string url = resolver(cam, comp, multi);
-            if (string.IsNullOrEmpty(url)) return false;
+            if (string.IsNullOrEmpty(url)) return UdpPassStart(udpPort, who, log, say);
             if (log != null) log.Line("# swap CAM " + cam + ": " + (multi ? "multiview (" + n + " live streams) - substream" : "single camera view - main stream") + " from the relay");
 
             RtspClient rc = null;
@@ -79,27 +82,110 @@ namespace AsmProbe
             {
                 rc = new RtspClient(url);
                 rc.Open();
-                if (rc.Codec != "H264") { if (log != null) log.Line("# swap CAM " + cam + ": source is " + rc.Codec + ", not H264 - left to the NVR"); rc.Dispose(); return false; }
+                if (rc.Codec != "H264") { if (log != null) log.Line("# swap CAM " + cam + ": source is " + rc.Codec + ", not H264 - left to the NVR"); rc.Dispose(); return UdpPassStart(udpPort, who, log, say); }
             }
             catch (Exception ex)
             {
                 if (rc != null) rc.Dispose();
                 say("live swap CAM " + cam + " not possible (" + ex.GetBaseException().Message + ") - the NVR stream is used");
                 if (log != null) log.Line("# swap CAM " + cam + " failed: " + ex.GetBaseException().Message);
-                return false;
+                return UdpPassStart(udpPort, who, log, say);
             }
             if (log != null) log.Line("# swap CAM " + cam + ": live view served from the relay (" + rc.Describe() + ")");
             say("CAM " + cam + " for " + who + ": live view from the relay (" + rc.Describe() + ")");
             DateTime t0 = DateTime.UtcNow;
-            try { Run(client, rc, cam, log, say); }
+            try
+            {
+                if (udpPort > 0) RunUdp(client, rc, cam, Ip(who), udpPort, log, say);
+                else { Send(client, "HTTP/1.1 200 OK\r\nConnection: Close\r\nCache-Control: no-cache\r\nContent-type: multipart/x-mixed-replace; boundary=" + Boundary + "\r\n\r\n" + Boundary + "\r\n"); Run(delegate(byte[] pk) { Part(client, pk); }, rc, cam, log, say); }
+            }
             catch (Exception ex) { if (log != null) log.Line("# swap CAM " + cam + " ended after " + (DateTime.UtcNow - t0).TotalSeconds.ToString("0.0") + " s: " + ex.GetBaseException().Message); }
             finally { rc.Dispose(); }
             return true;
         }
 
-        static void Run(Stream client, RtspClient rc, int cam, Log log, Action<string> say)
+
+        // ---- UDP mode: "push.cgi?...&PORT=n" (no INTERNETMODE=ON). The NVR answers 204 and sends the RTP packets as UDP datagrams to the
+        // client address and port n; the START connection stays open, a STOP request (another connection, same PORT) ends the stream.
+        const string NoContent = "HTTP/1.1 204 No Content\r\nConnection: Keep-Alive\r\nCache-Control: no-cache\r\nContent-type: text/html\r\nContent-Length: 0\r\n\r\n";
+        sealed class UdpSession { public string Key; public Action Stop; public bool Own; public volatile bool Ended; }
+        static readonly Dictionary<string, UdpSession> udpSessions = new Dictionary<string, UdpSession>();
+
+        static UdpSession UdpRegister(string ip, int port, Action stop)
         {
-            Send(client, "HTTP/1.1 200 OK\r\nConnection: Close\r\nCache-Control: no-cache\r\nContent-type: multipart/x-mixed-replace; boundary=" + Boundary + "\r\n\r\n" + Boundary + "\r\n");
+            string key = ip + ":" + port; UdpSession old = null, s = new UdpSession { Key = key, Stop = stop };
+            lock (udpSessions) { udpSessions.TryGetValue(key, out old); udpSessions[key] = s; }
+            if (old != null) { try { old.Stop(); } catch (Exception) { } }
+            return s;
+        }
+        static void UdpUnregister(UdpSession s) { s.Ended = true; lock (udpSessions) { UdpSession c; if (udpSessions.TryGetValue(s.Key, out c) && c == s) udpSessions.Remove(s.Key); } }
+
+        // STOP of a stream: end ours (answered here) - or, for a stream relayed from the NVR, end the relay and pass the STOP on
+        static bool StopUdp(string ip, int port, Stream client, Log log)
+        {
+            UdpSession s; lock (udpSessions) udpSessions.TryGetValue(ip + ":" + port, out s);
+            if (s == null) return false;
+            try { s.Stop(); } catch (Exception) { }
+            if (!s.Own) return false;
+            Send(client, NoContent);
+            return true;
+        }
+
+        static void RunUdp(Stream client, RtspClient rc, int cam, string ip, int port, Log log, Action<string> say)
+        {
+            UdpClient udp = new UdpClient();
+            udp.Connect(ip, port);
+            UdpSession ses = UdpRegister(ip, port, delegate { rc.Dispose(); }); ses.Own = true;
+            try
+            {
+                Send(client, NoContent);
+                // the START connection is kept open like the NVR does; when ASM300 closes it the stream ends
+                Thread rd = new Thread(delegate() { try { byte[] b = new byte[256]; while (client.Read(b, 0, b.Length) > 0) { } } catch (Exception) { } rc.Dispose(); });
+                rd.IsBackground = true; rd.Start();
+                if (log != null) log.Line("# swap CAM " + cam + ": UDP to " + ip + ":" + port);
+                Run(delegate(byte[] pk) { udp.Send(pk, pk.Length); }, rc, cam, log, say);
+            }
+            finally { UdpUnregister(ses); udp.Close(); }
+        }
+
+        // Live start that stays with the NVR in UDP mode: the NVR sends the datagrams to the address of the request = this proxy, so the proxy
+        // listens on that port and passes the datagrams on to ASM300. Always returns false (the request itself goes to the NVR).
+        static bool UdpPassStart(int port, string who, Log log, Action<string> say)
+        {
+            if (port <= 0) return false;
+            string ip = Ip(who);
+            UdpClient listen;
+            try { listen = new UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port)); }
+            catch (Exception ex) { if (log != null) log.Line("# UDP relay port " + port + " not possible: " + ex.Message); return false; }
+            System.Net.IPEndPoint dest = new System.Net.IPEndPoint(System.Net.IPAddress.Parse(ip), port);
+            UdpSession ses = UdpRegister(ip, port, delegate { try { listen.Close(); } catch (Exception) { } });
+            if (log != null) log.Line("# UDP relay: NVR -> proxy:" + port + " -> " + ip + ":" + port);
+            Thread t = new Thread(delegate()
+            {
+                long n = 0; DateTime last = DateTime.UtcNow;
+                try
+                {
+                    listen.Client.ReceiveTimeout = 5000;
+                    while (!ses.Ended)
+                    {
+                        System.Net.IPEndPoint any = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
+                        byte[] d;
+                        try { d = listen.Receive(ref any); }
+                        catch (SocketException ex) { if (ex.SocketErrorCode == SocketError.TimedOut) { if ((DateTime.UtcNow - last).TotalSeconds > 120) break; continue; } if (ex.SocketErrorCode == SocketError.ConnectionReset) continue; break; }
+                        last = DateTime.UtcNow; n++;
+                        listen.Send(d, d.Length, dest);
+                    }
+                }
+                catch (Exception) { }
+                finally { UdpUnregister(ses); try { listen.Close(); } catch (Exception) { } if (log != null) log.Line("# UDP relay port " + port + " closed, " + n + " datagrams"); }
+            });
+            t.IsBackground = true; t.Start();
+            return false;
+        }
+
+        static void Run(Action<byte[]> output, RtspClient rc, int cam, Log log, Action<string> say)
+        {
+            Action<byte[]> sink = output;
             uint ssrc = 0x41000000u | (uint)(cam & 0xffff);
             ushort seq = (ushort)(DateTime.UtcNow.Ticks & 0x7fff);
             bool havePkt = false, started = false; uint curTs = 0; long frames = 0, pkts = 0;
@@ -116,7 +202,7 @@ namespace AsmProbe
                     sent.Add("nal " + nt + (nt == 28 ? "/" + (pk[o2 + 1] & 0x1f) : "") + " len " + pk.Length + ((pk[0] & 0x10) != 0 ? " ext" : "") + ((pk[1] & 0x80) != 0 ? " M" : ""));
                     if (sent.Count == 16 && log != null) log.Line("# swap CAM " + cam + ": first packets sent: " + string.Join("; ", sent.ToArray()));
                 }
-                Part(client, pk); stBytes += pk.Length;
+                sink(pk); stBytes += pk.Length;
             };
             if (log != null) log.Line("# swap CAM " + cam + ": SDP sps " + (rc.Sps == null ? "-" : BitConverter.ToString(rc.Sps)) + " pps " + (rc.Pps == null ? "-" : BitConverter.ToString(rc.Pps)));
             while (true)

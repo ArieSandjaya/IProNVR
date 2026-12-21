@@ -80,6 +80,7 @@ paths `n<host>-<port>-<channel>_m` for the main stream and `..._s` for the subst
 the stream from the relay and sends it to ASM300 in the same format. ASM300 does not tell which layout it shows, so the proxy waits
 0.7 s after a live request and counts the live streams of that ASM300 PC: two or more = multiview (substream), one = single camera
 (main stream). The smaller multiview pictures are shown at full frame rate. There is nothing to configure. Everything else (login, playback, setup, H.265 requests, cameras without a relay
+ASM300 can ask for live video in two ways, and the proxy handles both: over the same TCP connection (`INTERNETMODE=ON`) or as UDP datagrams to a `PORT` (usual on the same LAN). In UDP mode the NVR sends to the address that asked, i.e. the proxy, so the proxy forwards those datagrams to ASM300 (UDP port `PORT` must be free on the server and not blocked by its firewall).
 substream, or the relay not running) still goes to the NVR. The server log says why a camera is still taken from the NVR and, every
 10 s, the picture size, frame rate and bit rate of each swapped camera.
 
