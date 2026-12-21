@@ -746,7 +746,7 @@ namespace IproNvrTool
 
             btnDate.Label = "Go to date"; btnLast.Label = "Go to last"; btnDate.Font = Asm.F(12f, false); btnLast.Font = Asm.F(12f, false);
             btnDate.Click += delegate { Go(Selected()); };
-            btnLast.Click += delegate { Go(DateTime.Now.AddMinutes(-5)); };
+            btnLast.Click += delegate { GoLast(); };
 
             chkSd.Text = "SD memory rec."; chkSd.Enabled = false; chkSd.ForeColor = Asm.Muted; chkSd.Font = Asm.F(12f, false); chkSd.Tag = "nostyle";
             Controls.Add(chkSd);
@@ -757,6 +757,56 @@ namespace IproNvrTool
         DateTime Selected()
         {
             return cal.Value.Date.AddHours(Math.Max(0, cmbH.SelectedIndex)).AddMinutes(Math.Max(0, cmbM.SelectedIndex));
+        }
+
+        // "Go to last": cari rekaman terakhir kamera ini (i-PRO: daftar rekaman NVR, paling jauh 48 jam ke belakang) dan putar dari
+        // 1 menit sebelum akhirnya; bila tidak ada daftar rekaman (merek lain / gagal) pakai 5 menit yang lalu.
+        System.Windows.Forms.Timer lastTimer; RecordingTrack lastTrack; DateTime lastStart;
+        void GoLast()
+        {
+            CamRef r = CameraSource == null ? null : CameraSource();
+            if (r == null) { MessageBox.Show("Select an image area that contains a camera first.", "Quick playback"); return; }
+            StopLast();
+            NvrRecord nvr = Dir.Nvr(r.NvrId);
+            lastTrack = new RecordingTrack(delegate { });
+            if (nvr == null || !lastTrack.SetCameras(new RecCamera(nvr, r.Channel), null) || !lastTrack.HasSelected) { StopLast(); Go(DateTime.Now.AddMinutes(-5)); return; }
+            lastStart = DateTime.Now;
+            btnLast.Enabled = false;
+            lastTimer = new System.Windows.Forms.Timer();
+            lastTimer.Interval = 400;
+            lastTimer.Tick += delegate { CheckLast(r); };
+            lastTimer.Start();
+            CheckLast(r);
+        }
+
+        void StopLast()
+        {
+            if (lastTimer != null) { lastTimer.Stop(); lastTimer.Dispose(); lastTimer = null; }
+            if (lastTrack != null) { lastTrack.Dispose(); lastTrack = null; }
+            btnLast.Enabled = true;
+        }
+
+        void CheckLast(CamRef r)
+        {
+            if (lastTrack == null) return;
+            DateTime t;
+            SeekState st = lastTrack.FindSequence(DateTime.Now, false, out t);
+            if (st == SeekState.Pending && (DateTime.Now - lastStart).TotalSeconds < 30) return;
+            DateTime at = DateTime.Now.AddMinutes(-5);
+            if (st == SeekState.Found)
+            {
+                List<RecordingTrack.Span> one, all;
+                lastTrack.Query(t.AddMinutes(-1), DateTime.Now, out one, out all);
+                if (one.Count > 0)
+                {
+                    DateTime end = one[one.Count - 1].To;
+                    at = end.AddMinutes(-1);
+                    if (at < one[one.Count - 1].From) at = one[one.Count - 1].From;
+                }
+                else at = t;
+            }
+            StopLast();
+            Go(at);
         }
 
         void Go(DateTime at)
