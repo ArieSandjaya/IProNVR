@@ -103,6 +103,14 @@ namespace IproNvrTool
                     }
                     LogHealth();
                     // video GPU macet: ada stream aktif tetapi tidak ada satu pun frame baru didekode -> restart (jendela wall dipulihkan setelah restart)
+                    string rwhere;
+                    double rage = D3dWall.RenderStallSec(out rwhere);
+                    if (rage > 0 && s.GpuStallSec > 0 && (DateTime.Now - _started).TotalMinutes > 5 && rage > Math.Min(s.GpuStallSec, 60))
+                    {
+                        Log.Write("WATCHDOG: GPU render thread stuck for " + (int)rage + " s at [" + rwhere + "] - minidump written, restart scheduled.");
+                        WriteStallDump();
+                        RequestRestart();
+                    }
                     long prog = D3dWall.DecodeProgress();
                     if (prog >= 0)
                     {
@@ -147,6 +155,36 @@ namespace IproNvrTool
                 }
                 catch { }
             }
+        }
+
+        [System.Runtime.InteropServices.DllImport("dbghelp.dll", SetLastError = true)]
+        static extern bool MiniDumpWriteDump(IntPtr hProcess, uint pid, IntPtr hFile, uint type, IntPtr ex, IntPtr user, IntPtr cb);
+
+        /// <summary>Tulis minidump (tumpukan semua thread) ke folder log sebelum restart karena macet, supaya bisa diperiksa di mana thread tersangkut.
+        /// Catatan: dump bisa memuat teks di memori (mis. alamat stream); jangan dibagikan ke tempat umum.</summary>
+        static void WriteStallDump()
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IproNvrTool", "logs");
+                System.IO.Directory.CreateDirectory(dir);
+                string path = System.IO.Path.Combine(dir, "stall-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".dmp");
+                var th = new Thread(delegate()
+                {
+                    try
+                    {
+                        using (var fs = new System.IO.FileStream(path, System.IO.FileMode.Create))
+                        using (Process me = Process.GetCurrentProcess())
+                            MiniDumpWriteDump(me.Handle, (uint)me.Id, fs.SafeFileHandle.DangerousGetHandle(), 0x1000 /* Normal | WithThreadInfo */, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                        Log.Write("Stall minidump: " + path);
+                    }
+                    catch { }
+                });
+                th.IsBackground = true;
+                th.Start();
+                th.Join(20000);
+            }
+            catch { }
         }
 
         static void Kill()

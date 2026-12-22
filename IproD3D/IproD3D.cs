@@ -42,6 +42,21 @@ namespace IproD3D
 
         /// <summary>Jumlah frame yang berhasil didekode oleh semua tile sejak proses mulai (dibaca watchdog aplikasi untuk mendeteksi video macet).</summary>
         public static long Progress;
+
+        /// <summary>Waktu (Stopwatch.GetTimestamp) terakhir thread render kotak menyelesaikan satu putaran; dibaca watchdog aplikasi.</summary>
+        public static long RenderBeat;
+        internal static CellSurface WhereCell;
+        internal static int WhereStage;
+        static readonly string[] StageNames = { "-", "waiting cell lock", "frame prep / clear", "draw", "present", "swapchain", "idle/sleep" };
+        /// <summary>Di langkah mana thread render terakhir tercatat (untuk log saat macet).</summary>
+        public static string RenderWhere
+        {
+            get
+            {
+                var c = WhereCell; int s = WhereStage;
+                return (c != null ? c.CellName : "?") + ": " + (s >= 0 && s < StageNames.Length ? StageNames[s] : s.ToString());
+            }
+        }
         static bool _init;
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -927,6 +942,7 @@ float4 ps(VSO i) : SV_Target
         /// <summary>Frame yang sedang tampil sebagai Bitmap RGB (null bila belum ada gambar).</summary>
         public Bitmap Snapshot(int maxW) { return _t.Snapshot(maxW); }
         public bool HasPicture { get { return _t.HasFrame; } }
+        internal string CellName { get { return _t.Name; } }
         /// <summary>Putar gambar bebas (derajat, searah jarum jam) di sekitar titik tengah: untuk kamera fisheye yang tampil bulat.</summary>
         public float Rotation { get { return _t.Rot * 180f / (float)Math.PI; } set { _t.Rot = value * (float)Math.PI / 180f; } }
         /// <summary>Ada URL stream utama untuk kotak ini (adaptive stream).</summary>
@@ -1024,6 +1040,7 @@ float4 ps(VSO i) : SV_Target
             long lastStat = next, lastDec = 0, lastCopy = 0, ticks = 0;
             while (!_rtStop)
             {
+                Interlocked.Exchange(ref Entry.RenderBeat, Stopwatch.GetTimestamp());
                 CellSurface[] snap;
                 lock (All) snap = All.ToArray();
                 foreach (var c in snap) { try { c.RenderOnce(); } catch (Exception ex) { FLog.W("sel render galat: " + ex.GetType().Name + " " + ex.Message); } }
@@ -1091,6 +1108,7 @@ float4 ps(VSO i) : SV_Target
         void RenderOnce()
         {
             if (_g == null || _t.Failed && _t.G == null) return;
+            Entry.WhereCell = this; Entry.WhereStage = 1;
             lock (_rl)
             {
                 if (_down || !IsHandleCreated) return;
@@ -1098,13 +1116,16 @@ float4 ps(VSO i) : SV_Target
                 int w = _w, h = _h;
                 if (!_vis || w < 8 || h < 8) { _t.Visible = false; _t.FlushQueue(); return; }
                 _t.Visible = true;
+                Entry.WhereStage = 5;
                 if (_sc == null || w != _cw || h != _ch) { lock (_t.Lk) { MakeSwap(w, h); } }
+                Entry.WhereStage = 2;
                 _t.PresentDue();
                 lock (_t.Lk)
                 {
                     lock (_g.Sync) { _g.Ctx.ClearRenderTargetView(_rtv, new SharpDX.Mathematics.Interop.RawColor4(0f, 0f, 0f, 1f)); }
                     if (_t.HasFrame && _t.Tex != null)
                     {
+                        Entry.WhereStage = 3;
                         try { lock (_g.Sync) { Painter.Draw(_g, _t, _rtv, 0, 0, _cw, _ch); } _t.Shown++; }
                         catch (Exception ex) { _t.Status = "Render: " + ex.Message; _t.DisposeVp(); _t.HasFrame = false; }
                     }
@@ -1124,7 +1145,9 @@ float4 ps(VSO i) : SV_Target
                         finally { if (hdc != IntPtr.Zero) { try { _surf.ReleaseDC(); } catch { } } }
                     }
                 }
+                Entry.WhereStage = 4;
                 _sc.TryPresent(0, DX.PresentFlags.None);
+                Entry.WhereStage = 6;
             }
         }
 

@@ -21,7 +21,28 @@ namespace IproNvrTool
 
         static bool cellTried, cellOk;
         static MethodInfo cellMake;
-        static FieldInfo progressField;
+        static FieldInfo progressField, beatField;
+        static PropertyInfo whereProp;
+
+        /// <summary>Sudah berapa detik thread render kotak GPU tidak menyelesaikan satu putaran (macet = besar); -1 bila modul GPU tidak dipakai.
+        /// where = langkah/kotak tempat ia terakhir tercatat.</summary>
+        public static double RenderStallSec(out string where)
+        {
+            where = null;
+            try
+            {
+                if (cellMake == null) return -1;
+                Type t = cellMake.DeclaringType;
+                if (beatField == null) { beatField = t.GetField("RenderBeat"); whereProp = t.GetProperty("RenderWhere"); }
+                if (beatField == null) return -1;
+                long beat = (long)beatField.GetValue(null);
+                if (beat == 0) return -1;
+                double age = (double)(System.Diagnostics.Stopwatch.GetTimestamp() - beat) / System.Diagnostics.Stopwatch.Frequency;
+                if (age > 5 && whereProp != null) where = whereProp.GetValue(null, null) as string;
+                return age;
+            }
+            catch { return -1; }
+        }
 
         /// <summary>Total frame yang sudah didekode modul GPU (naik terus selama video jalan); -1 bila modul GPU tidak dipakai.</summary>
         public static long DecodeProgress()
