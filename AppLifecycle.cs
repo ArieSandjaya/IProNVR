@@ -173,6 +173,7 @@ namespace IproNvrTool
         /// <summary>Restart aplikasi: logout sesi NVR, lalu keluar dengan kode 3 (supervisor menghidupkan lagi) atau jalankan proses baru.</summary>
         public static void RequestRestart()
         {
+            D3dWall.Exiting = true;   // wall yang terbuka tetap dipulihkan setelah restart
             try { Pool.LogoutAll(); Sessions.LogoutAll(); } catch { }
             try { AppSettings.Current.Save(); } catch { }
             if (IsChild) { Environment.Exit(ExitRestart); return; }

@@ -229,6 +229,8 @@ namespace IproNvrTool
             List<D3dOpenRec> recs;
             var src = AppSettings.Current.D3dOpen;
             lock (src) recs = new List<D3dOpenRec>(src);
+            AppDomain.CurrentDomain.ProcessExit += delegate { Exiting = true; };
+            Log.Write("Direct3D wall restore: " + recs.Count + " wall(s) recorded");
             foreach (D3dOpenRec r in recs)
             {
                 try
@@ -342,10 +344,15 @@ namespace IproNvrTool
             string key = Key(g, screen);
             lock (open) open[key] = f;
             Remember(g, screen, true);
-            f.FormClosed += delegate
+            Log.Write("Direct3D wall opened: '" + g.Name + "' on " + screen.DeviceName + " (remembered for restart)");
+            f.FormClosed += delegate(object so, FormClosedEventArgs ea)
             {
                 lock (open) open.Remove(key);
-                if (!Exiting) Remember(g, screen, false);   // ditutup pengguna (Esc): jangan dipulihkan lagi
+                // hanya penutupan oleh pengguna (Esc / tombol tutup) yang menghapus catatan; penutupan karena proses berhenti, restart,
+                // Windows shutdown atau Task Manager tetap dipulihkan saat aplikasi hidup lagi
+                bool forget = !Exiting && ea.CloseReason == CloseReason.UserClosing;
+                Log.Write("Direct3D wall closed: '" + g.Name + "' on " + screen.DeviceName + ", reason " + ea.CloseReason + (forget ? " (removed from restart list)" : " (kept in restart list)"));
+                if (forget) Remember(g, screen, false);
             };
             return null;
         }
