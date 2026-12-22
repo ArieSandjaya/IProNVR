@@ -121,6 +121,8 @@ namespace IproNvrTool
             sb.Append("-hide_banner -loglevel error -nostats ");
             if (hw) sb.Append(HwAccels.Args(AppSettings.Current.HwAccel, hwCodec));
             if (format != null) sb.Append("-f " + format + " ");
+            // beberapa proses ffmpeg jalan bersamaan (satu per kamera): batasi thread tiap proses supaya CPU tidak habis dan UI tetap responsif
+            sb.Append("-threads 2 ");
             sb.Append("-i pipe:0 -an ");
             // playback: perkecil hanya bila sumber lebih besar dari lebar tampil (tidak pernah diperbesar), skala bicubic, JPEG kualitas tinggi
             if (width > 0) sb.Append("-vf scale=w=min(" + width + "\\,iw):h=-2:flags=bicubic ");
@@ -134,6 +136,7 @@ namespace IproNvrTool
             psi.RedirectStandardError = true;
             using (Process p = Process.Start(psi))
             {
+                try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }   // jangan rebut CPU dari thread UI aplikasi
                 var err = new StringBuilder();
                 p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null && err.Length < 2000) err.AppendLine(e.Data); };
                 p.BeginErrorReadLine();
