@@ -38,6 +38,7 @@ namespace IproNvrTool
 
             if (classic)
             {
+                UiStallLog.Install();
                 Application.Run(new MainForm());
                 return;
             }
@@ -65,6 +66,7 @@ namespace IproNvrTool
                 Application.Run(new MainForm());
                 return;
             }
+            UiStallLog.Install();
             var main = new AsmMainForm();
             AppLifecycle.StartMonitors();
             Application.Run(main);
