@@ -928,8 +928,8 @@ namespace IproNvrTool
 
     public class DownloadPanel : Panel
     {
-        readonly DateTimePicker dtS = new DateTimePicker();
-        readonly DateTimePicker dtE = new DateTimePicker();
+        readonly TimePicker dtS = new TimePicker();
+        readonly TimePicker dtE = new TimePicker();
         readonly ComboBox cmbKind = new ComboBox();
         readonly Label lblCam = new Label();
         readonly Label lblStatus = new Label();
@@ -974,10 +974,11 @@ namespace IproNvrTool
             Padding = new Padding(Asm.S(8));
             lblCam.Dock = DockStyle.Top; lblCam.Height = Asm.S(36); lblCam.ForeColor = Asm.Text; lblCam.Tag = "nostyle";
             lblCam.Text = "Camera: (select an image area)";
-            dtS.Dock = DockStyle.Top; dtS.Format = DateTimePickerFormat.Custom; dtS.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
-            dtE.Dock = DockStyle.Top; dtE.Format = DateTimePickerFormat.Custom; dtE.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
+            dtS.Dock = DockStyle.Top; dtS.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
+            dtE.Dock = DockStyle.Top; dtE.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
             dtS.Value = DateTime.Now.AddMinutes(-10);
             dtE.Value = DateTime.Now;
+            dtS.Title = "Export start time"; dtE.Title = "Export end time";
             cmbKind.Dock = DockStyle.Top;
             cmbKind.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbKind.Items.AddRange(new object[] { "N3R (original data)", "MP4", "N3R without audio", "MP4 without audio" });

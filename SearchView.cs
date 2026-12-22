@@ -15,7 +15,7 @@ namespace IproNvrTool
         readonly AsmTabControl tabs = new AsmTabControl();
         // thumbnail
         ComboBox cmbCam, cmbInterval, cmbCount;
-        DateTimePicker dtp;
+        TimePicker dtp;
         FlowLayoutPanel thumbs;
         Label lblStatus;
         AsmButton btnGo, btnCancel;
@@ -110,8 +110,7 @@ namespace IproNvrTool
             cmbCam.Margin = new Padding(2, 6, 2, 0);
             bar.Controls.Add(cmbCam);
             bar.Controls.Add(L("Start"));
-            dtp = new DateTimePicker();
-            dtp.Format = DateTimePickerFormat.Custom;
+            dtp = new TimePicker();
             dtp.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
             dtp.Width = Asm.S(170);
             dtp.Margin = new Padding(2, 6, 2, 0);
@@ -356,7 +355,7 @@ namespace IproNvrTool
         }
 
         ComboBox seqCam, seqSpan;
-        DateTimePicker seqTo;
+        TimePicker seqTo;
         FlowLayoutPanel seqCards;
         Label seqStatus;
         AsmButton seqGo;
@@ -388,8 +387,7 @@ namespace IproNvrTool
             seqCam.Margin = new Padding(2, 6, 2, 0);
             bar.Controls.Add(seqCam);
             bar.Controls.Add(L("Until"));
-            seqTo = new DateTimePicker();
-            seqTo.Format = DateTimePickerFormat.Custom;
+            seqTo = new TimePicker();
             seqTo.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
             seqTo.Width = Asm.S(170);
             seqTo.Margin = new Padding(2, 6, 2, 0);

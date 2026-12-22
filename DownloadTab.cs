@@ -13,7 +13,7 @@ namespace IproNvrTool
     public class DownloadTab : UserControl, IShutdown
     {
         NumericUpDown numCam;
-        DateTimePicker dtpStart, dtpEnd;
+        TimePicker dtpStart, dtpEnd;
         ComboBox cmbKind, cmbZone;
         TextBox txtFolder;
         Label lblStatus;
@@ -80,10 +80,9 @@ namespace IproNvrTool
             Controls.Add(f);
         }
 
-        static DateTimePicker MakePicker(DateTime v)
+        static TimePicker MakePicker(DateTime v)
         {
-            var d = new DateTimePicker();
-            d.Format = DateTimePickerFormat.Custom;
+            var d = new TimePicker();
             d.CustomFormat = "yyyy-MM-dd HH:mm:ss";
             d.Width = 160;
             d.Margin = new Padding(3, 5, 3, 3);

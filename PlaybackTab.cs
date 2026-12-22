@@ -11,7 +11,7 @@ namespace IproNvrTool
     public class PlaybackTab : UserControl, IShutdown
     {
         NumericUpDown numCam, numInterval;
-        DateTimePicker dtp;
+        TimePicker dtp;
         PictureBox pic;
         Label lblTime, lblStatus;
         readonly Timer timer = new Timer();
@@ -39,8 +39,7 @@ namespace IproNvrTool
 
             var row1 = Ui.Flow();
             numCam = Ui.Num(1, 256, 1, 55);
-            dtp = new DateTimePicker();
-            dtp.Format = DateTimePickerFormat.Custom;
+            dtp = new TimePicker();
             dtp.CustomFormat = "yyyy-MM-dd HH:mm:ss";
             dtp.Width = 170;
             dtp.Margin = new Padding(3, 5, 3, 3);

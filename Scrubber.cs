@@ -837,10 +837,10 @@ namespace IproNvrTool
             if (h != null && Range(out a, out b)) h(a, b);
         }
 
-        static DateTimePicker Picker(Form f, int top, DateTime value)
+        static TimePicker Picker(Form f, int top, DateTime value)
         {
-            var dt = new DateTimePicker();
-            dt.Format = DateTimePickerFormat.Custom; dt.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
+            var dt = new TimePicker();
+            dt.CustomFormat = "yyyy/MM/dd  HH:mm:ss";
             dt.Left = Asm.S(80); dt.Top = top; dt.Width = Asm.S(240);
             try { dt.Value = value; } catch { }
             f.Controls.Add(dt);
@@ -875,8 +875,9 @@ namespace IproNvrTool
             {
                 var la = new Label(); la.Text = "Start"; la.SetBounds(Asm.S(14), Asm.S(20), Asm.S(60), Asm.S(22)); f.Controls.Add(la);
                 var lb = new Label(); lb.Text = "End"; lb.SetBounds(Asm.S(14), Asm.S(58), Asm.S(60), Asm.S(22)); f.Controls.Add(lb);
-                DateTimePicker a = Picker(f, Asm.S(18), selA ?? Center.AddMinutes(-1));
-                DateTimePicker b = Picker(f, Asm.S(56), selB ?? Center);
+                TimePicker a = Picker(f, Asm.S(18), selA ?? Center.AddMinutes(-1));
+                TimePicker b = Picker(f, Asm.S(56), selB ?? Center);
+                a.Title = "Start time"; b.Title = "End time";
                 if (f.ShowDialog(FindForm()) != DialogResult.OK) return;
                 if (b.Value <= a.Value) { MessageBox.Show("End time must be after start time."); return; }
                 selA = a.Value; selB = b.Value;
