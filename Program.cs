@@ -67,6 +67,7 @@ namespace IproNvrTool
                 return;
             }
             UiStallLog.Install();
+            Vlc.Prewarm();
             var main = new AsmMainForm();
             AppLifecycle.StartMonitors();
             Application.Run(main);
