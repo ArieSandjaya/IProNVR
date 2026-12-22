@@ -315,6 +315,16 @@ namespace IproNvrTool
             return -1;
         }
 
+        /// <summary>FFD8 FFFE [panjang] [info] lalu marker JPEG biasa (bukan data H.264/H.265): seluruh data adalah satu JPEG.</summary>
+        static bool CommentThenJpegSegments(byte[] d)
+        {
+            if (d.Length < 12 || d[0] != 0xFF || d[1] != 0xD8 || d[2] != 0xFF || d[3] != 0xFE) return false;
+            int after = 4 + BE16(d, 4);
+            if (after < 6 || after + 4 > d.Length || d[after] != 0xFF) return false;
+            int m = d[after + 1];
+            return m == 0xDB || m == 0xC0 || m == 0xC1 || m == 0xC2 || m == 0xC4 || m == 0xDD || m == 0xFE || (m >= 0xE0 && m <= 0xEF);
+        }
+
         static byte[] Slice(byte[] d, int a, int b, bool jpeg)
         {
             int end = b;
@@ -387,6 +397,12 @@ namespace IproNvrTool
                 {
                     f.Codec = "JPEG";
                     f.Video.Add(Slice(d, js, d.Length, true));
+                }
+                else if (CommentThenJpegSegments(d))
+                {
+                    // Satu JPEG utuh: info rekaman NVR ada di segmen komentar (FFFE) tepat setelah SOI, lalu segmen JPEG biasa (DQT/SOF/...).
+                    f.Codec = "JPEG";
+                    f.Video.Add(Slice(d, 0, d.Length, true));
                 }
                 else if (d[0] == 0xFF && d[1] == 0xD8 && d[2] == 0xFF && d[3] == 0xFE)
                 {

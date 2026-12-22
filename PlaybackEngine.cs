@@ -423,6 +423,11 @@ namespace IproNvrTool
                     DateTime? c1 = curUtc ?? reqUtc;
                     if (c1.HasValue) curUtc = (mode == "PLAY" || mode == "FF") ? c1.Value.AddMilliseconds(IntervalMs) : c1.Value;
                 }
+                if (f.Video.Count == 0 && data.Length >= 64 && data[0] == 0xFF && data[1] == 0xD8)
+                {
+                    // Jaring pengaman: kalau seluruh data bisa dibaca sebagai gambar JPEG, tampilkan apa adanya
+                    try { using (Image test = Ui.DecodeImage(data)) { f.Codec = "JPEG"; f.Video.Add(data); } } catch { }
+                }
                 if (f.Video.Count == 0)
                 {
                     string why = data.Length < 64
