@@ -632,14 +632,14 @@ namespace IproNvrTool
 
         int HitTab(Point p)
         {
-            for (int i = 0; i < rects.Count; i++) if (rects[i].Contains(p)) return i;
+            for (int i = 0; i < rects.Count && i < tabs.Count; i++) if (rects[i].Contains(p)) return i;   // rects bisa sesaat lebih banyak dari tabs (tab baru dihapus, belum di-layout ulang)
             return -1;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             int i = HitTab(e.Location);
-            int hc = (i >= 0 && tabs[i].Closable && CloseRect(rects[i]).Contains(e.Location)) ? i : -1;
+            int hc = (i >= 0 && i < tabs.Count && i < rects.Count && tabs[i].Closable && CloseRect(rects[i]).Contains(e.Location)) ? i : -1;
             if (i != hotIdx || hc != hotClose) { hotIdx = i; hotClose = hc; Invalidate(); }
 
             if (e.Button == MouseButtons.Left && pressIdx >= 0 && !detachFired && pressIdx < tabs.Count)

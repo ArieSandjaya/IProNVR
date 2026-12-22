@@ -104,12 +104,14 @@ namespace IproNvrTool
                     // batas memori (3 kali berturut-turut agar lonjakan sesaat tidak memicu)
                     if (s.MemLimitMb > 0)
                     {
-                        long mb;
-                        using (Process me = Process.GetCurrentProcess()) mb = me.PrivateMemorySize64 / (1024 * 1024);
+                        // yang diukur = memori fisik yang benar-benar terpakai (working set), bukan "private bytes": jendela live GPU (Direct3D)
+                        // memesan ruang alamat/commit sangat besar (3 GB+ dengan beberapa live view) tanpa memakai RAM sebanyak itu.
+                        long mb, priv;
+                        using (Process me = Process.GetCurrentProcess()) { mb = me.WorkingSet64 / (1024 * 1024); priv = me.PrivateMemorySize64 / (1024 * 1024); }
                         if (mb > s.MemLimitMb) memHigh++; else memHigh = 0;
                         if (memHigh >= 3)
                         {
-                            Log.Write("WATCHDOG: memori " + mb + " MB melebihi batas " + s.MemLimitMb + " MB, restart terjadwal.");
+                            Log.Write("WATCHDOG: memori fisik (working set) " + mb + " MB melebihi batas " + s.MemLimitMb + " MB (privat " + priv + " MB), restart terjadwal.");
                             RequestRestart();
                         }
                     }
@@ -158,7 +160,7 @@ namespace IproNvrTool
                         try { nf++; fcpu += f.TotalProcessorTime.TotalSeconds; fmem += f.WorkingSet64; } catch { }
                         f.Dispose();
                     }
-                    Log.Write("HEALTH: stream " + LiveTile.ActiveStreams + ", privat " + (me.PrivateMemorySize64 >> 20) + " MB, terkelola " + (GC.GetTotalMemory(false) >> 20)
+                    Log.Write("HEALTH: stream " + LiveTile.ActiveStreams + ", fisik " + (me.WorkingSet64 >> 20) + " MB, privat " + (me.PrivateMemorySize64 >> 20) + " MB, terkelola " + (GC.GetTotalMemory(false) >> 20)
                         + " MB, GC " + GC.CollectionCount(0) + "/" + GC.CollectionCount(1) + "/" + GC.CollectionCount(2)
                         + ", GDI " + GetGuiResources(me.Handle, 0) + ", USER " + GetGuiResources(me.Handle, 1)
                         + ", handle " + me.HandleCount + ", thread " + me.Threads.Count
