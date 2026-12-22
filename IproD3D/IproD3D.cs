@@ -39,6 +39,9 @@ namespace IproD3D
     public static class Entry
     {
         const int NeedAvcodecMajor = 63;
+
+        /// <summary>Jumlah frame yang berhasil didekode oleh semua tile sejak proses mulai (dibaca watchdog aplikasi untuk mendeteksi video macet).</summary>
+        public static long Progress;
         static bool _init;
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -573,6 +576,7 @@ float4 ps(VSO i) : SV_Target
                         if (e == ffmpeg.AVERROR(ffmpeg.EAGAIN) || e == ffmpeg.AVERROR_EOF) break;
                         if (e < 0) throw new Exception("decode: " + Err(e));
                         Decoded++;
+                        Interlocked.Increment(ref Entry.Progress);
                         if (Visible) Enqueue(fr, tb);
                         ffmpeg.av_frame_unref(fr);
                     }

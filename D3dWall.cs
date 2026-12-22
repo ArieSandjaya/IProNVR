@@ -21,6 +21,23 @@ namespace IproNvrTool
 
         static bool cellTried, cellOk;
         static MethodInfo cellMake;
+        static FieldInfo progressField;
+
+        /// <summary>Total frame yang sudah didekode modul GPU (naik terus selama video jalan); -1 bila modul GPU tidak dipakai.</summary>
+        public static long DecodeProgress()
+        {
+            try
+            {
+                if (progressField == null)
+                {
+                    if (cellMake == null) return -1;
+                    progressField = cellMake.DeclaringType.GetField("Progress");
+                    if (progressField == null) return -1;
+                }
+                return (long)progressField.GetValue(null);
+            }
+            catch { return -1; }
+        }
 
         /// <summary>Buat kotak kamera berdekode GPU untuk Operation/Live window. null bila modul/DLL tidak tersedia (pakai dekoder lama).</summary>
         /// <summary>Adaptive stream (seperti XProtect): stream utama bila kotak lebih lebar dari resolusi substream, selain itu substream.

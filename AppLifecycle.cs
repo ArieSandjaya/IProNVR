@@ -88,6 +88,7 @@ namespace IproNvrTool
         static void WatchLoop()
         {
             int memHigh = 0;
+            long lastProg = -1; DateTime progAt = DateTime.Now; bool progMoved = false;
             while (true)
             {
                 Thread.Sleep(10000);
@@ -101,6 +102,18 @@ namespace IproNvrTool
                         Kill();
                     }
                     LogHealth();
+                    // video GPU macet: ada stream aktif tetapi tidak ada satu pun frame baru didekode -> restart (jendela wall dipulihkan setelah restart)
+                    long prog = D3dWall.DecodeProgress();
+                    if (prog >= 0)
+                    {
+                        if (prog != lastProg) { if (lastProg >= 0) progMoved = true; lastProg = prog; progAt = DateTime.Now; }
+                        else if (s.GpuStallSec > 0 && progMoved && LiveTile.ActiveStreams > 0 && (DateTime.Now - _started).TotalMinutes > 10
+                                 && (DateTime.Now - progAt).TotalSeconds > s.GpuStallSec)
+                        {
+                            Log.Write("WATCHDOG: GPU video produced no frames for " + (int)(DateTime.Now - progAt).TotalSeconds + " s (active streams " + LiveTile.ActiveStreams + ", total frames " + prog + "), restart scheduled.");
+                            RequestRestart();
+                        }
+                    }
                     // batas memori (3 kali berturut-turut agar lonjakan sesaat tidak memicu)
                     if (s.MemLimitMb > 0)
                     {

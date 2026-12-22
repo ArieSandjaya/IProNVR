@@ -314,6 +314,7 @@ namespace IproNvrTool
             p.Check("Supervisor: restart automatically if the application crashes/hangs", s.Supervise, delegate(bool v) { s.Supervise = v; }, "Takes effect after the application is reopened.");
             p.Check("Prevent the PC from sleeping / screen off", s.KeepAwake, delegate(bool v) { s.KeepAwake = v; AppLifecycle.ApplyKeepAwake(); }, null);
             p.Check("Start automatically at Windows login", s.AutoStart, delegate(bool v) { s.AutoStart = v; AppLifecycle.SetAutoStart(v); }, "Use the Windows account that auto-logs in on the wall PC.");
+            p.Num("Restart when GPU video freezes (seconds, 0 = off)", 0, 3600, s.GpuStallSec, delegate(int v) { s.GpuStallSec = v; }, "If streams are active but the GPU decoder produces no frame at all for this long (after the application has run 10 minutes), the application restarts itself and reopens the GPU walls. Checked every 10 seconds.");
             p.Num("Restart when memory exceeds (MB, 0 = off)", 0, 32000, s.MemLimitMb, delegate(int v) { s.MemLimitMb = v; }, "Measured as physical memory in use (working set), checked every 10 seconds; it must be over the limit 3 times in a row.");
             p.Check("Scheduled daily restart", s.DailyRestart, delegate(bool v) { s.DailyRestart = v; }, null);
             p.Text("Daily restart time (HH:mm)", s.DailyRestartTime, delegate(string v) { s.DailyRestartTime = v; }, null);
