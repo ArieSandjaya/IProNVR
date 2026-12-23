@@ -40,7 +40,14 @@ namespace IproNvrTool
                 ready = p > 0 && user.Length > 0 && h.Length > 0;
                 Status = ready ? "relay active (" + h + ":" + p + ", " + Convert.ToString(d["paths"]) + " paths)" : "relay info incomplete";
             }
-            catch (Exception ex) { ready = false; Status = "failed: " + ex.Message; }
+            catch (Exception ex)
+            {
+                ready = false;
+                string st = "failed: " + ex.Message;
+                // logged once per distinct error: "ready" never changes when the relay fails from the start, so nothing else records it
+                if (st != Status) Log.Write("Relay check failed (Server address \"" + AppSettings.Current.ServerUrl + "\"): " + ex);
+                Status = st;
+            }
             if (ready != was)
             {
                 Log.Write("Relay " + (ready ? "became available" : "became unavailable") + ": " + Status);
