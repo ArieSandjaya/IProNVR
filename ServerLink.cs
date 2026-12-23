@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -38,7 +39,38 @@ namespace IproNvrTool
             get { AppSettings s = AppSettings.Current; return s.ServerMode && !string.IsNullOrWhiteSpace(s.ServerUrl); }
         }
 
-        static string Base { get { return AppSettings.Current.ServerUrl.Trim().TrimEnd('/'); } }
+        /// <summary>Server address as typed by the user, tidied: "http://" added when missing, "\" turned into "/", stray punctuation at the end removed.
+        /// Null when it is still not a usable http(s) address, for example when a second port was appended.</summary>
+        public static string NormalizeUrl(string typed)
+        {
+            string u = (typed ?? "").Trim().Replace('\\', '/');
+            int cut = u.IndexOfAny(new char[] { '?', '#' });
+            if (cut >= 0) u = u.Substring(0, cut);
+            u = u.TrimEnd('/', '.', ',', ';', ':', ' ');
+            string scheme = "http";
+            Match m = Regex.Match(u, "^(https?)(:/*|//|$)", RegexOptions.IgnoreCase);
+            if (m.Success) { scheme = m.Groups[1].Value.ToLowerInvariant(); u = u.Substring(m.Length); }
+            else if (u.IndexOf("://", StringComparison.Ordinal) >= 0) return null;
+            if (u.Length == 0 || u.IndexOf(' ') >= 0) return null;
+            Uri uri;
+            if (!Uri.TryCreate(scheme + "://" + u, UriKind.Absolute, out uri) || uri.Host.Length == 0) return null;
+            return scheme + "://" + u;
+        }
+
+        static string BadAddressText
+        {
+            get { return "Server address \"" + AppSettings.Current.ServerUrl + "\" is not valid. Use the form http://IP:8470 in Setup > System (do not add the relay port)."; }
+        }
+
+        static string Base
+        {
+            get
+            {
+                string u = NormalizeUrl(AppSettings.Current.ServerUrl);
+                if (u == null) throw new ApiEx(0, BadAddressText, true);
+                return u;
+            }
+        }
 
         /// <summary>Ambil info relay RTSP dari server (dipanggil setelah sinkron; gagal = relay dianggap tidak ada).</summary>
         static void RefreshRelay(string tok)
@@ -50,7 +82,9 @@ namespace IproNvrTool
         public static void RefreshRelayNow()
         {
             if (!Enabled) { ServerRelay.Status = "server mode is not active (Server address / Use server)"; return; }
-            string tok = SyncToken();
+            string tok;
+            try { tok = SyncToken(); }
+            catch (ApiEx ex) { if (!ServerRelay.Ready) ServerRelay.Status = ex.Message; return; }
             ServerRelay.Refresh(delegate(string path) { return Call("GET", path, null, tok, 5000); }, true);
         }
 
@@ -208,6 +242,12 @@ namespace IproNvrTool
         public static bool SyncNow(bool force, int timeoutMs)
         {
             if (!Enabled) return false;
+            if (NormalizeUrl(AppSettings.Current.ServerUrl) == null)
+            {
+                Online = false; Status = BadAddressText;
+                Log.Write("Server sync: " + Status);
+                return false;
+            }
             lock (syncLock)
             {
                 for (int attempt = 0; attempt < 2; attempt++)

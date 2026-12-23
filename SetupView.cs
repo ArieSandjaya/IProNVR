@@ -327,7 +327,7 @@ namespace IproNvrTool
                 "NVR/camera registration is done on the server admin page. The configuration is fetched when the application starts, automatically every few minutes (see the setting below), and when you choose the 'Check for updates from server' menu. The first time, the local database is backed up automatically and the local NVRs/cameras/groups are replaced by the server data. It keeps running with the last data if the server is down.");
             p.Num("Auto sync every (minutes, 0 = off)", 0, 1440, s.ServerSyncMin, delegate(int v) { s.ServerSyncMin = v; ServerLink.StartAuto(); },
                 "The application checks the configuration version on the server every so many minutes and pulls new data when there is any. Only applies when 'Use server' is on. 0 = only when the application starts / via the menu.");
-            p.Text("Server address", s.ServerUrl, delegate(string v) { s.ServerUrl = v; }, "Contoh: http://192.168.1.5:8470");
+            p.Text("Server address", s.ServerUrl, delegate(string v) { s.ServerUrl = ServerLink.NormalizeUrl(v) ?? v; }, "Contoh: http://192.168.1.5:8470 (tanpa port relay)");
             p.Text("Sync account: user", s.ServerUser, delegate(string v) { s.ServerUser = v; }, "Server account for automatic data pull (an operator / read-only account is enough).");
             p.Text("Sync account: password", Secret.Unprotect(s.ServerPassEnc), delegate(string v) { s.ServerPassEnc = Secret.Protect(v); }, null);
             p.Button("Test connection", "Test connection and sync now", delegate

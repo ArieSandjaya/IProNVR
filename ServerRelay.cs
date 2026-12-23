@@ -33,8 +33,7 @@ namespace IproNvrTool
                 if (!en) { ready = false; Status = d.ContainsKey("status") ? Convert.ToString(d["status"]) : "relay is not enabled"; return; }
                 port = Convert.ToInt32(d["port"]);
                 user = Convert.ToString(d["user"]); pass = Convert.ToString(d["pass"]);
-                string u = AppSettings.Current.ServerUrl ?? "";
-                host = new Uri(u.Trim().Contains("://") ? u.Trim() : "http://" + u.Trim()).Host;
+                host = new Uri(ServerLink.NormalizeUrl(AppSettings.Current.ServerUrl)).Host;
                 apiHost = d.ContainsKey("host") ? (Convert.ToString(d["host"]) ?? "").Trim() : "";
                 string h; int p;
                 Endpoint(out h, out p);
@@ -65,18 +64,23 @@ namespace IproNvrTool
         /// <summary>Alamat relay yang dipakai: isian di Setup (host / host:port / rtsp://host:port) > RelayHost dari server > host server.</summary>
         static void Endpoint(out string h, out int p)
         {
-            h = apiHost.Length > 0 ? apiHost : host;
+            h = host;
             p = port;
-            string o = (AppSettings.Current.RelayAddress ?? "").Trim();
-            if (o.Length == 0) return;
+            Override(apiHost, ref h, ref p);
+            Override(AppSettings.Current.RelayAddress, ref h, ref p);
+        }
+
+        /// <summary>Apply "host", "host:port" or "rtsp://host:port" on top of h/p. False when the text cannot be read (h/p unchanged).</summary>
+        static bool Override(string text, ref string h, ref int p)
+        {
+            string o = (text ?? "").Trim().TrimEnd('/', '.', ',', ';', ':');
+            if (o.Length == 0) return true;
             if (o.IndexOf("://", StringComparison.Ordinal) < 0) o = "rtsp://" + o;
-            try
-            {
-                var uri = new Uri(o);
-                if (!string.IsNullOrEmpty(uri.Host)) h = uri.Host;
-                if (!uri.IsDefaultPort && uri.Port > 0) p = uri.Port;
-            }
-            catch { }
+            Uri uri;
+            if (!Uri.TryCreate(o, UriKind.Absolute, out uri) || uri.Host.Length == 0) return false;
+            h = uri.Host;
+            if (!uri.IsDefaultPort && uri.Port > 0) p = uri.Port;
+            return true;
         }
 
         /// <summary>True when the URL points to the relay (same host:port as the relay endpoint, path "/n...").</summary>
@@ -99,19 +103,26 @@ namespace IproNvrTool
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("Option 'Live via relay server' is " + (AppSettings.Current.UseRelay ? "ON" : "OFF (tick it in Setup > Default screen > Decode & stream)") + ".");
             if (!ServerLink.Enabled) { sb.AppendLine("Server mode is not active: tick 'Use server' and fill in 'Server address' (Setup > System)."); return sb.ToString(); }
+            string web = ServerLink.NormalizeUrl(AppSettings.Current.ServerUrl);
+            sb.AppendLine("Server address used: " + (web ?? "(not valid: \"" + AppSettings.Current.ServerUrl + "\")"));
             ServerLink.RefreshRelayNow();
             sb.AppendLine("Server answer: " + Status);
+            string th = ""; int tp = 0;
+            if (!Override(AppSettings.Current.RelayAddress, ref th, ref tp))
+                sb.AppendLine("'MediaMTX relay address' \"" + AppSettings.Current.RelayAddress + "\" is not valid and is ignored. Leave it empty, or use IP or IP:8554.");
             if (!ready) return sb.ToString();
             string h; int p;
             Endpoint(out h, out p);
             sb.AppendLine("Relay address used: " + h + ":" + p);
+            if (web != null && new Uri(web).Port == p)
+                sb.AppendLine("Warning: " + p + " is the server web port; the relay normally listens on 8554. Check 'MediaMTX relay address'.");
             try
             {
                 using (var c = new System.Net.Sockets.TcpClient())
                 {
                     var ar = c.BeginConnect(h, p, null, null);
                     if (ar.AsyncWaitHandle.WaitOne(3000) && c.Connected) { c.EndConnect(ar); sb.AppendLine("Port reachable from this PC: yes. Live will use the relay after the streams are reopened."); }
-                    else sb.AppendLine("Port reachable from this PC: NO. Fill in 'MediaMTX relay address' with an address this PC can reach, or open the port in the firewall.");
+                    else sb.AppendLine("Port reachable from this PC: NO. Fill in 'MediaMTX relay address' with an address this PC can reach, or allow inbound TCP " + p + " in Windows Firewall on the server.");
                 }
             }
             catch (Exception ex) { sb.AppendLine("Port reachable from this PC: NO (" + ex.Message + ")."); }
