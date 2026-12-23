@@ -30,6 +30,16 @@ namespace IproNvrTool
 
         internal static object Lib { get { Init(); return lib; } }
 
+        /// <summary>Inisialisasi LibVLC di thread latar saat aplikasi mulai (muat plugin ~10 detik), supaya klik pertama tidak membekukan UI.</summary>
+        public static void Prewarm()
+        {
+            var t = new Thread(delegate() { try { Init(); } catch { } });
+            t.IsBackground = true;
+            t.Name = "vlc-prewarm";
+            t.Priority = ThreadPriority.BelowNormal;
+            t.Start();
+        }
+
         static string HwOption()
         {
             switch ((AppSettings.Current.HwAccel ?? "auto").ToLowerInvariant())
