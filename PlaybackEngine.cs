@@ -457,6 +457,7 @@ namespace IproNvrTool
         /// <summary>Simpan respons NVR yang tidak bisa dibaca ke folder log (playback_gagal_camN.bin) agar susunannya bisa dianalisis.</summary>
         string DumpFailure(int ch, byte[] data)
         {
+            if (!AppSettings.Current.WriteLogs) return "";
             try
             {
                 if ((DateTime.Now - lastDump).TotalSeconds < 30) return "";

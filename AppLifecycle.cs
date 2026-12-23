@@ -168,6 +168,7 @@ namespace IproNvrTool
         /// Catatan: dump bisa memuat teks di memori (mis. alamat stream); jangan dibagikan ke tempat umum.</summary>
         static void WriteStallDump()
         {
+            if (!AppSettings.Current.WriteLogs) return;
             try
             {
                 string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IproNvrTool", "logs");

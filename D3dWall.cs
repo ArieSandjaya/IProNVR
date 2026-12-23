@@ -61,6 +61,19 @@ namespace IproNvrTool
             catch { return -1; }
         }
 
+        /// <summary>Teruskan pilihan "tulis file log" ke modul GPU (d3d.log). Tidak berpengaruh pada IproD3D.dll versi lama.</summary>
+        public static void ApplyLogging() { ApplyLogging(entryType); }
+
+        static void ApplyLogging(Type entry)
+        {
+            try
+            {
+                var f = entry == null ? null : entry.GetField("LogEnabled");
+                if (f != null) f.SetValue(null, AppSettings.Current.WriteLogs);
+            }
+            catch { }
+        }
+
         /// <summary>Jumlah gambar kamera GPU yang sedang tampil (kotak Live + tile Wall); 0 bila modul GPU tidak dipakai.</summary>
         public static int ActiveVideo()
         {
@@ -156,6 +169,7 @@ namespace IproNvrTool
                     if (dir != null && File.Exists(mod))
                     {
                         Type entry = Assembly.LoadFrom(mod).GetType("IproD3D.Entry", true);
+                        ApplyLogging(entry);
                         string probe = (string)entry.GetMethod("Probe").Invoke(null, new object[] { dir });
                         if (probe == null) { entryType = entry; cellMake = entry.GetMethod("CreateCell"); cellDir = dir; cellOk = cellMake != null; }
                         else Log.Write("GPU display: ffmpeg DLLs failed to load: " + probe);
@@ -345,6 +359,7 @@ namespace IproNvrTool
             Type entry;
             try { entry = Assembly.LoadFrom(mod).GetType("IproD3D.Entry", true); }
             catch (Exception ex) { return "Direct3D module failed to load: " + Inner(ex).Message; }
+            ApplyLogging(entry);
 
             string probe;
             try { probe = (string)entry.GetMethod("Probe").Invoke(null, new object[] { dir }); }

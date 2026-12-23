@@ -14,14 +14,14 @@ namespace IproNvrTool
     }
 
     /// <summary>Log aplikasi: ditulis ke file harian %AppData%\IproNvrTool\logs\yyyy-MM-dd.log (tanpa tampilan di form).
-    /// Komponen lain tetap bisa berlangganan event Line. File lebih dari 14 hari dihapus otomatis.</summary>
+    /// Komponen lain tetap bisa berlangganan event Line. Penulisan file bisa dimatikan di Setup (WriteLogs);
+    /// file yang lebih lama dari LogKeepDays dihapus otomatis.</summary>
     public static class Log
     {
-        const int KeepDays = 14;
         const long MaxFileBytes = 20L * 1024 * 1024;
         static readonly object FileLock = new object();
         static string _dir;
-        static bool _cleaned;
+        static DateTime _cleanedDay;
 
         public static event Action<string> Line;
 
@@ -49,12 +49,14 @@ namespace IproNvrTool
             {
                 lock (FileLock)
                 {
-                    System.IO.Directory.CreateDirectory(Directory);
-                    if (!_cleaned)
+                    // pembersihan sekali sehari (aplikasi berjalan 24x7), juga saat penulisan log dimatikan
+                    if (_cleanedDay != now.Date)
                     {
-                        _cleaned = true;
+                        _cleanedDay = now.Date;
                         Cleanup(now);
                     }
+                    if (!AppSettings.Current.WriteLogs) return;
+                    System.IO.Directory.CreateDirectory(Directory);
                     string path = System.IO.Path.Combine(Directory, now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".log");
                     var fi = new System.IO.FileInfo(path);
                     if (fi.Exists && fi.Length > MaxFileBytes) return; // batas ukuran per hari
@@ -70,10 +72,14 @@ namespace IproNvrTool
         {
             try
             {
-                foreach (string f in System.IO.Directory.GetFiles(Directory, "*.log"))
-                {
-                    if ((now - System.IO.File.GetLastWriteTime(f)).TotalDays > KeepDays) System.IO.File.Delete(f);
-                }
+                if (!System.IO.Directory.Exists(Directory)) return;
+                int days = Math.Max(1, AppSettings.Current.LogKeepDays);
+                foreach (string pattern in new string[] { "*.log", "stall-*.dmp", "playback_gagal_*.bin" })
+                    foreach (string f in System.IO.Directory.GetFiles(Directory, pattern))
+                    {
+                        try { if ((now - System.IO.File.GetLastWriteTime(f)).TotalDays > days) System.IO.File.Delete(f); }
+                        catch { }
+                    }
             }
             catch { }
         }

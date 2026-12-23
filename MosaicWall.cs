@@ -197,6 +197,7 @@ namespace IproNvrTool
         static readonly object fileLock = new object();
         static void FileLog(string line)
         {
+            if (!AppSettings.Current.WriteLogs) return;
             try
             {
                 lock (fileLock)

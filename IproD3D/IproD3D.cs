@@ -22,13 +22,22 @@ namespace IproD3D
     {
         static readonly object L = new object();
         public static string Path0 = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IproNvrTool", "d3d.log");
+        const long MaxBytes = 10L * 1024 * 1024;
+        static int _n;
         public static void W(string m)
         {
+            if (!Entry.LogEnabled) return;
             try
             {
                 lock (L)
                 {
                     Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path0));
+                    // batasi ukuran: di atas 10 MB dipindah ke d3d.log.old (paling banyak +- 20 MB di disk)
+                    if (_n++ % 200 == 0 && File.Exists(Path0) && new FileInfo(Path0).Length > MaxBytes)
+                    {
+                        File.Delete(Path0 + ".old");
+                        File.Move(Path0, Path0 + ".old");
+                    }
                     File.AppendAllText(Path0, DateTime.Now.ToString("HH:mm:ss.fff") + " " + m + "\r\n");
                 }
             }
@@ -39,6 +48,9 @@ namespace IproD3D
     public static class Entry
     {
         const int NeedAvcodecMajor = 63;
+
+        /// <summary>false = d3d.log tidak ditulis (diatur aplikasi dari Setup).</summary>
+        public static volatile bool LogEnabled = true;
 
         /// <summary>Jumlah frame yang berhasil didekode oleh semua tile sejak proses mulai (dibaca watchdog aplikasi untuk mendeteksi video macet).</summary>
         public static long Progress;

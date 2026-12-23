@@ -319,6 +319,9 @@ namespace IproNvrTool
             p.Check("Scheduled daily restart", s.DailyRestart, delegate(bool v) { s.DailyRestart = v; }, null);
             p.Text("Daily restart time (HH:mm)", s.DailyRestartTime, delegate(string v) { s.DailyRestartTime = v; }, null);
             p.Num("Playback data fetch interval (ms)", 300, 10000, s.PlaybackFetchMs, delegate(int v) { s.PlaybackFetchMs = v; }, "Smaller = smoother playback but more load on the NVR. The NVR spec recommends at least 3000; raise it if the NVR rejects/closes the connection.");
+            p.Heading("Log files");
+            p.Check("Write log files (turn off to save disk space)", s.WriteLogs, delegate(bool v) { s.WriteLogs = v; D3dWall.ApplyLogging(); }, "Off: the application log, d3d.log, mosaic log, playback dumps and crash dumps are not written. Keep it on while a problem is being investigated.");
+            p.Num("Keep log files (days)", 1, 365, s.LogKeepDays, delegate(int v) { s.LogKeepDays = v; }, "Files in the logs folder older than this are deleted (checked once a day).");
             p.Heading("Configuration server (client-server)");
             p.Check("Use server: NVRs, cameras, groups, sequences and users are taken from the server", s.ServerMode, delegate(bool v) { s.ServerMode = v; },
                 "NVR/camera registration is done on the server admin page. The configuration is fetched when the application starts, automatically every few minutes (see the setting below), and when you choose the 'Check for updates from server' menu. The first time, the local database is backed up automatically and the local NVRs/cameras/groups are replaced by the server data. It keeps running with the last data if the server is down.");
@@ -991,7 +994,6 @@ namespace IproNvrTool
             p.Check("Buzzer on notifications", s.EventBuzzer, delegate(bool v) { s.EventBuzzer = v; }, "Sounds until the notification is closed.");
             p.Num("NVR status check interval (seconds, 0 = off)", 0, 3600, s.EventPollSec, delegate(int v) { s.EventPollSec = v; }, "as_getinfo.cgi: camera connection status.");
             p.Check("Fetch NVR error log (loglist.cgi)", s.ErrLogPoll, delegate(bool v) { s.ErrLogPoll = v; }, null);
-            p.Num("Keep logs (days)", 1, 365, s.LogKeepDays, delegate(int v) { s.LogKeepDays = v; }, null);
             p.Applied += delegate { EventMonitor.Poke(); Notify(); };
             return p;
         }

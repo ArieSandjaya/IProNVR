@@ -104,7 +104,8 @@ namespace IproNvrTool
         public bool EventBuzzer = true;
         public int EventPollSec = 30;           // 0 = mati
         public bool ErrLogPoll = true;
-        public int LogKeepDays = 14;
+        public bool WriteLogs = true;           // false = tidak menulis file log / dump apa pun (hemat storage)
+        public int LogKeepDays = 14;            // file di folder log yang lebih lama dari ini dihapus
         public bool ShowCamNames = true;        // (lama) judul kamera di area gambar
         public int CamInfoMode = 0;             // judul area: 0 = lengkap (NVR, kamera, fps), 1 = nama kamera saja, 2 = sembunyikan
         public bool CamInfoSet = false;         // CamInfoMode sudah diatur (bila belum, ikuti ShowCamNames lama)
