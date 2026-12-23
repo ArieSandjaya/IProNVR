@@ -102,7 +102,7 @@ namespace IproNvrTool
                         Kill();
                     }
                     LogHealth();
-                    // video GPU macet: ada stream aktif tetapi tidak ada satu pun frame baru didekode -> restart (jendela wall dipulihkan setelah restart)
+                    // thread render GPU tersangkut (tidak bisa dipulihkan dari dalam) -> minidump lalu restart
                     string rwhere;
                     double rage = D3dWall.RenderStallSec(out rwhere);
                     if (rage > 0 && s.GpuStallSec > 0 && (DateTime.Now - _started).TotalMinutes > 5 && rage > Math.Min(s.GpuStallSec, 60))
@@ -115,11 +115,15 @@ namespace IproNvrTool
                     if (prog >= 0)
                     {
                         if (prog != lastProg) { if (lastProg >= 0) progMoved = true; lastProg = prog; progAt = DateTime.Now; }
-                        else if (s.GpuStallSec > 0 && progMoved && LiveTile.ActiveStreams > 0 && (DateTime.Now - _started).TotalMinutes > 10
-                                 && (DateTime.Now - progAt).TotalSeconds > s.GpuStallSec)
+                        // ada gambar kamera GPU tetapi tidak satu pun frame baru didekode -> bangun ulang di tempat (jendela tetap terbuka).
+                        // Kotak GPU tidak dihitung oleh LiveTile.ActiveStreams, jadi jumlahnya ditanyakan ke modul GPU.
+                        else if (s.GpuStallSec > 0 && progMoved && D3dWall.ActiveVideo() > 0 && (DateTime.Now - progAt).TotalSeconds > s.GpuStallSec)
                         {
-                            Log.Write("WATCHDOG: GPU video produced no frames for " + (int)(DateTime.Now - progAt).TotalSeconds + " s (active streams " + LiveTile.ActiveStreams + ", total frames " + prog + "), restart scheduled.");
-                            RequestRestart();
+                            int secs = (int)(DateTime.Now - progAt).TotalSeconds;
+                            Log.Write("WATCHDOG: GPU video produced no frames for " + secs + " s (" + D3dWall.ActiveVideo() + " pictures, total frames " + prog + "), rebuilding GPU video.");
+                            if (!D3dWall.Rebuild("tidak ada frame " + secs + " dtk")) Log.Write("WATCHDOG: IproD3D.dll has no rebuild support (old DLL).");
+                            progMoved = false;   // sekali per kejadian: baru bertindak lagi setelah frame sempat jalan
+                            progAt = DateTime.Now;
                         }
                     }
                     // batas memori (3 kali berturut-turut agar lonjakan sesaat tidak memicu)
@@ -214,11 +218,30 @@ namespace IproNvrTool
                     Log.Write("HEALTH: stream " + LiveTile.ActiveStreams + ", fisik " + (me.WorkingSet64 >> 20) + " MB, privat " + (me.PrivateMemorySize64 >> 20) + " MB, terkelola " + (GC.GetTotalMemory(false) >> 20)
                         + " MB, GC " + GC.CollectionCount(0) + "/" + GC.CollectionCount(1) + "/" + GC.CollectionCount(2)
                         + ", GDI " + GetGuiResources(me.Handle, 0) + ", USER " + GetGuiResources(me.Handle, 1)
-                        + ", handle " + me.HandleCount + ", thread " + me.Threads.Count
+                        + ", handle " + me.HandleCount + ", thread " + me.Threads.Count + GpuMemoryText(me.Id)
                         + ", ffmpeg " + nf + " proses (" + (fmem >> 20) + " MB, CPU " + fcpu.ToString("0") + " s)");
                 }
             }
             catch { }
+        }
+
+        /// <summary>Memori video (VRAM) yang dipakai proses ini, dari penghitung kinerja Windows 10+; "" bila tidak tersedia.</summary>
+        static string GpuMemoryText(int pid)
+        {
+            try
+            {
+                const string cat = "GPU Process Memory";
+                long dedicated = 0, shared = 0; bool found = false;
+                foreach (string inst in new PerformanceCounterCategory(cat).GetInstanceNames())
+                {
+                    if (!inst.StartsWith("pid_" + pid + "_", StringComparison.OrdinalIgnoreCase)) continue;
+                    using (var d = new PerformanceCounter(cat, "Dedicated Usage", inst, true))
+                    using (var h = new PerformanceCounter(cat, "Shared Usage", inst, true)) { dedicated += d.RawValue; shared += h.RawValue; }
+                    found = true;
+                }
+                return found ? ", vram " + (dedicated >> 20) + " MB (shared " + (shared >> 20) + " MB)" : "";
+            }
+            catch { return ""; }
         }
 
         /// <summary>Restart aplikasi: logout sesi NVR, lalu keluar dengan kode 3 (supervisor menghidupkan lagi) atau jalankan proses baru.</summary>

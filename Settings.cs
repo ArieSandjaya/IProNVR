@@ -53,7 +53,7 @@ namespace IproNvrTool
         public bool Supervise = true;           // proses induk menghidupkan ulang aplikasi bila crash/hang
         public bool KeepAwake = true;           // cegah PC tidur / layar mati
         public int MemLimitMb = 3000;           // restart terjadwal bila memori melewati batas (0 = mati)
-        public int GpuStallSec = 120;           // restart otomatis bila video GPU tidak menghasilkan frame sama sekali selama N detik padahal ada stream aktif (0 = mati)
+        public int GpuStallSec = 120;           // pemulihan bila video GPU tidak menghasilkan frame sama sekali selama N detik: gambar dibangun ulang; thread render macet: restart (0 = mati)
         public bool DailyRestart = false;       // restart harian untuk membersihkan memori
         public string DailyRestartTime = "04:00";
         public bool AutoStart = false;          // jalankan saat login Windows

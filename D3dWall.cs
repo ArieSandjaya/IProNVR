@@ -21,6 +21,7 @@ namespace IproNvrTool
 
         static bool cellTried, cellOk;
         static MethodInfo cellMake;
+        static Type entryType;   // modul GPU yang sudah dimuat (lewat kotak Live maupun Wall)
         static FieldInfo progressField, beatField;
         static PropertyInfo whereProp;
 
@@ -31,8 +32,8 @@ namespace IproNvrTool
             where = null;
             try
             {
-                if (cellMake == null) return -1;
-                Type t = cellMake.DeclaringType;
+                Type t = entryType;
+                if (t == null) return -1;
                 if (beatField == null) { beatField = t.GetField("RenderBeat"); whereProp = t.GetProperty("RenderWhere"); }
                 if (beatField == null) return -1;
                 long beat = (long)beatField.GetValue(null);
@@ -51,13 +52,38 @@ namespace IproNvrTool
             {
                 if (progressField == null)
                 {
-                    if (cellMake == null) return -1;
-                    progressField = cellMake.DeclaringType.GetField("Progress");
+                    if (entryType == null) return -1;
+                    progressField = entryType.GetField("Progress");
                     if (progressField == null) return -1;
                 }
                 return (long)progressField.GetValue(null);
             }
             catch { return -1; }
+        }
+
+        /// <summary>Jumlah gambar kamera GPU yang sedang tampil (kotak Live + tile Wall); 0 bila modul GPU tidak dipakai.</summary>
+        public static int ActiveVideo()
+        {
+            try
+            {
+                if (entryType == null) return 0;
+                var p = entryType.GetProperty("ActiveVideo");
+                return p == null ? 0 : (int)p.GetValue(null, null);
+            }
+            catch { return 0; }
+        }
+
+        /// <summary>Bangun ulang semua gambar GPU tanpa menutup jendela. false bila IproD3D.dll masih versi lama.</summary>
+        public static bool Rebuild(string reason)
+        {
+            try
+            {
+                var m = entryType == null ? null : entryType.GetMethod("Rebuild");
+                if (m == null) return false;
+                m.Invoke(null, new object[] { reason });
+                return true;
+            }
+            catch { return false; }
         }
 
         /// <summary>Buat kotak kamera berdekode GPU untuk Operation/Live window. null bila modul/DLL tidak tersedia (pakai dekoder lama).</summary>
@@ -131,7 +157,7 @@ namespace IproNvrTool
                     {
                         Type entry = Assembly.LoadFrom(mod).GetType("IproD3D.Entry", true);
                         string probe = (string)entry.GetMethod("Probe").Invoke(null, new object[] { dir });
-                        if (probe == null) { cellMake = entry.GetMethod("CreateCell"); cellDir = dir; cellOk = cellMake != null; }
+                        if (probe == null) { entryType = entry; cellMake = entry.GetMethod("CreateCell"); cellDir = dir; cellOk = cellMake != null; }
                         else Log.Write("GPU display: ffmpeg DLLs failed to load: " + probe);
                     }
                     else Log.Write("GPU display inactive: " + (dir == null ? "ffmpeg 9 DLLs not found (ffmpeg9 folder)" : "IproD3D.dll missing"));
@@ -324,6 +350,7 @@ namespace IproNvrTool
             try { probe = (string)entry.GetMethod("Probe").Invoke(null, new object[] { dir }); }
             catch (Exception ex) { probe = Inner(ex).Message; }
             if (probe != null) return "ffmpeg DLLs failed to load from " + dir + "\n" + probe;
+            entryType = entry;
 
             ScreenLayout lay = ScreenLayout.ById(g.Layout);
             var recNvr = new List<long>(); var recCh = new List<int>();

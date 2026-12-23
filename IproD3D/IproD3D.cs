@@ -57,6 +57,12 @@ namespace IproD3D
                 return (c != null ? c.CellName : "?") + ": " + (s >= 0 && s < StageNames.Length ? StageNames[s] : s.ToString());
             }
         }
+        /// <summary>Kotak (CellSurface) dan tile Wall yang sedang menampilkan kamera; dibaca watchdog aplikasi.</summary>
+        internal static int ActiveCells, WallStreams;
+        public static int ActiveVideo { get { return ActiveCells + WallStreams; } }
+        internal static volatile int RebuildGen;
+        /// <summary>Bangun ulang semua gambar kamera GPU (disambung ulang) tanpa menutup jendela / restart aplikasi.</summary>
+        public static void Rebuild(string reason) { FLog.W("bangun ulang gambar GPU: " + reason); RebuildGen++; }
         static bool _init;
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -220,6 +226,33 @@ float4 ps(VSO i) : SV_Target
         static readonly AVD3D11VADeviceContext_unlock UnlockCb = delegate(void* c) { System.Threading.Monitor.Exit(((Gpu)GCHandle.FromIntPtr((IntPtr)c).Target).Sync); };
         static readonly Dictionary<long, Gpu> Map = new Dictionary<long, Gpu>();
 
+        long Luid;
+        long _checkedAt;
+        public volatile bool Lost;
+        /// <summary>Keterangan reset GPU terakhir yang belum ditulis ke log aplikasi.</summary>
+        public static volatile string LastLost;
+
+        /// <summary>true bila perangkat D3D sudah tidak bisa dipakai (driver di-reset / TDR, GPU dilepas). Dicek paling sering sekali per detik.</summary>
+        public bool CheckLost()
+        {
+            if (Lost) return true;
+            long now = Stopwatch.GetTimestamp();
+            if (now - Interlocked.Read(ref _checkedAt) < Stopwatch.Frequency) return false;
+            Interlocked.Exchange(ref _checkedAt, now);
+            SharpDX.Result r = Dev.DeviceRemovedReason;
+            if (r.Success) return false;
+            MarkLost(r.Code);
+            return true;
+        }
+
+        /// <summary>Keluarkan perangkat dari daftar, supaya For() berikutnya membuat perangkat baru.</summary>
+        public void MarkLost(int code)
+        {
+            lock (Map) { if (Lost) return; Lost = true; Map.Remove(Luid); }
+            LastLost = "0x" + code.ToString("X8");
+            FLog.W("GPU " + Name + " hilang / di-reset (" + LastLost + "): gambar kamera dibangun ulang");
+        }
+
         public static Gpu For(string deviceName)
         {
             lock (Map)
@@ -240,6 +273,7 @@ float4 ps(VSO i) : SV_Target
                     Gpu g;
                     if (Map.TryGetValue(luid, out g)) return g;
                     g = new Gpu();
+                    g.Luid = luid;
                     g.Name = pick.Description1.Description;
                     g.Dev = new D3D.Device(pick, D3D.DeviceCreationFlags.VideoSupport | D3D.DeviceCreationFlags.BgraSupport,
                         new[] { SharpDX.Direct3D.FeatureLevel.Level_11_1, SharpDX.Direct3D.FeatureLevel.Level_11_0 });
@@ -340,6 +374,17 @@ float4 ps(VSO i) : SV_Target
 
         public void Join() { try { if (_th != null) _th.Join(4000); } catch { } }
 
+        /// <summary>Tile baru dengan kamera dan tampilan yang sama (dipakai saat gambar GPU dibangun ulang).</summary>
+        public Tile CloneSettings()
+        {
+            var t = new Tile();
+            t.Name = Name; t.Url = Url; t.MainUrl = MainUrl; t.Log = Log; t.Rel = Rel; t.MinIntervalMs = MinIntervalMs;
+            t.UseMain = UseMain; t.AdaptMain = AdaptMain; t.Visible = Visible; t.Rec = Rec;
+            t.Zoom = Zoom; t.Cx = Cx; t.Cy = Cy; t.Rot = Rot;
+            t.Decoded = Decoded; t.Copied = Copied;   // penghitung diteruskan agar statistik dekode/dtk tetap benar
+            return t;
+        }
+
         public static string Err(int e)
         {
             byte* buf = stackalloc byte[256];
@@ -375,6 +420,7 @@ float4 ps(VSO i) : SV_Target
 
         // ---- buffer pemutaran (jitter buffer): frame diantre lalu ditampilkan menurut PTS + tunda, supaya gerak halus walau paket datang bergerombol
         public static int DelayMs = 250;
+        const int MaxQueue = 10;
         struct QItem { public IntPtr F; public long Due; }
         readonly object _q = new object();
         readonly List<QItem> _qi = new List<QItem>();
@@ -424,14 +470,22 @@ float4 ps(VSO i) : SV_Target
             {
                 double sched = _prevDue + iv;
                 if (sched > due) due = sched;
-                if (due - a > d + 0.5) due = a + d;   // terlalu jauh tertinggal: sinkron ulang
+                // Antrean hanya memuat MaxQueue frame: jangan menjadwalkan lebih jauh daripada yang bisa ditampung.
+                // Tanpa batas ini, pada kamera >= 15 fps frame terdepan selalu dibuang sebelum jatuh tempo dan gambar membeku.
+                double maxLead = Math.Min(d + 0.5, Math.Max(d, iv * (MaxQueue - 2)));
+                if (due - a > maxLead) due = a + maxLead;
             }
             _prevDue = due;
             AVFrame* c = ffmpeg.av_frame_clone(fr);
             if (c == null) return;
             lock (_q)
             {
-                if (_qi.Count >= 10) { AVFrame* o = (AVFrame*)_qi[0].F; ffmpeg.av_frame_free(&o); _qi.RemoveAt(0); }
+                if (_qi.Count >= MaxQueue)
+                {
+                    AVFrame* o = (AVFrame*)_qi[0].F; ffmpeg.av_frame_free(&o); _qi.RemoveAt(0);
+                    // penuh (paket datang bergerombol): frame tertua yang tersisa langsung jatuh tempo, supaya gambar tetap bergerak
+                    QItem head = _qi[0]; head.Due = Math.Min(head.Due, Stopwatch.GetTimestamp()); _qi[0] = head;
+                }
                 _qi.Add(new QItem { F = (IntPtr)c, Due = (long)(due * Stopwatch.Frequency) });
             }
         }
@@ -905,8 +959,15 @@ float4 ps(VSO i) : SV_Target
         static Thread _rt;
         static volatile bool _rtStop;
 
-        readonly Tile _t = new Tile();
+        Tile _t = new Tile();   // diganti saat gambar GPU dibangun ulang (di bawah _rl)
         readonly object _rl = new object();
+        string _devName;
+        int _gen, _presentFails;
+        long _swapRetryAt, _rebuildAt, _errLogAt;
+        static long _gpuRetryAt;                                   // jeda bersama bila perangkat GPU belum bisa dibuat
+        static int _startSeq;
+        static long _stShown, _stOccluded, _stFail;                // hasil Present (hanya disentuh thread render)
+        static int _stLastFail, _stRebuilt, _notedRebuilt;
         Gpu _g;
         DX.SwapChain _sc;
         D3D.Texture2D _back;
@@ -973,7 +1034,9 @@ float4 ps(VSO i) : SV_Target
             try
             {
                 var sc = Screen.FromControl(this);
-                _g = Gpu.For(sc.DeviceName);
+                _devName = sc.DeviceName;
+                _gen = Entry.RebuildGen;
+                _g = Gpu.For(_devName);
                 _t.G = _g;
                 _t.Start(0);
             }
@@ -1043,7 +1106,25 @@ float4 ps(VSO i) : SV_Target
                 Interlocked.Exchange(ref Entry.RenderBeat, Stopwatch.GetTimestamp());
                 CellSurface[] snap;
                 lock (All) snap = All.ToArray();
-                foreach (var c in snap) { try { c.RenderOnce(); } catch (Exception ex) { FLog.W("sel render galat: " + ex.GetType().Name + " " + ex.Message); } }
+                int active = 0;
+                foreach (var c in snap)
+                {
+                    try { c.RenderOnce(); }
+                    catch (Exception ex)
+                    {
+                        // sekali per 10 dtk per kotak, supaya log tidak banjir saat galatnya menetap
+                        long at = Stopwatch.GetTimestamp();
+                        if (at > c._errLogAt) { c._errLogAt = at + 10 * Stopwatch.Frequency; FLog.W("sel render galat " + c._t.Name + ": " + ex.GetType().Name + " " + ex.Message); }
+                    }
+                    if (c._vis && c._g != null && !c._t.Failed) active++;
+                }
+                Entry.ActiveCells = active;
+                if (_stRebuilt != _notedRebuilt && snap.Length > 0)
+                {
+                    string why = Gpu.LastLost; Gpu.LastLost = null;
+                    snap[0].Note("gambar GPU dibangun ulang: " + (_stRebuilt - _notedRebuilt) + " kotak" + (why != null ? " (GPU di-reset, " + why + ")" : ""));
+                    _notedRebuilt = _stRebuilt;
+                }
                 ticks++;
                 long nowS = Stopwatch.GetTimestamp();
                 if (nowS - lastStat > 10 * Stopwatch.Frequency && snap.Length > 0)
@@ -1052,7 +1133,10 @@ float4 ps(VSO i) : SV_Target
                     long dec = 0, cp = 0, q = 0; int pic = 0, vis = 0;
                     foreach (var c in snap) { dec += c._t.Decoded; cp += c._t.Copied; q += c._t.QCount; if (c._t.HasFrame) pic++; if (c._vis) vis++; }
                     FLog.W("[sel] kotak=" + snap.Length + " terlihat=" + vis + " bergambar=" + pic + "  dekode/dtk=" + ((dec - lastDec) / sec).ToString("0") +
-                           "  salin/dtk=" + ((cp - lastCopy) / sec).ToString("0") + "  antre=" + q + "  render/dtk=" + (ticks / sec).ToString("0.0"));
+                           "  salin/dtk=" + ((cp - lastCopy) / sec).ToString("0") + "  antre=" + q + "  render/dtk=" + (ticks / sec).ToString("0.0") +
+                           "  present/dtk=" + (_stShown / sec).ToString("0") + "  present-gagal=" + _stFail + (_stFail > 0 ? "(0x" + _stLastFail.ToString("X8") + ")" : "") +
+                           "  tertutup=" + _stOccluded);
+                    _stShown = 0; _stFail = 0; _stOccluded = 0;
                     lastStat = nowS; lastDec = dec; lastCopy = cp; ticks = 0;
                 }
                 next += period;
@@ -1112,12 +1196,13 @@ float4 ps(VSO i) : SV_Target
             lock (_rl)
             {
                 if (_down || !IsHandleCreated) return;
+                if ((_g.CheckLost() || _gen != Entry.RebuildGen) && !Rebuild()) return;
                 if (_headless) { _t.Visible = true; _t.PresentDue(); return; }
                 int w = _w, h = _h;
                 if (!_vis || w < 8 || h < 8) { _t.Visible = false; _t.FlushQueue(); return; }
                 _t.Visible = true;
                 Entry.WhereStage = 5;
-                if (_sc == null || w != _cw || h != _ch) { lock (_t.Lk) { MakeSwap(w, h); } }
+                if (_rtv == null || w != _cw || h != _ch) { lock (_t.Lk) { MakeSwap(w, h); } }
                 Entry.WhereStage = 2;
                 _t.PresentDue();
                 lock (_t.Lk)
@@ -1146,9 +1231,53 @@ float4 ps(VSO i) : SV_Target
                     }
                 }
                 Entry.WhereStage = 4;
-                _sc.TryPresent(0, DX.PresentFlags.None);
+                SharpDX.Result pr = _sc.TryPresent(0, DX.PresentFlags.None);
                 Entry.WhereStage = 6;
+                if (pr.Failure) PresentFailed(pr.Code);
+                else { _presentFails = 0; if (pr.Code == 0) _stShown++; else _stOccluded++; }
             }
+        }
+
+        void Note(string m) { FLog.W(m); var l = _t.Log; if (l != null) { try { l("[D3D] " + m); } catch { } } }
+
+        // Present gagal: bila perangkat hilang -> tandai (semua kotak dibangun ulang); selain itu buat ulang swapchain kotak ini
+        void PresentFailed(int code)
+        {
+            _stFail++; _stLastFail = code;
+            SharpDX.Result reason = _g.Dev.DeviceRemovedReason;
+            if (reason.Failure) { _g.MarkLost(reason.Code); return; }
+            long now = Stopwatch.GetTimestamp();
+            if (++_presentFails < 25 || now < _swapRetryAt) return;   // +- 1 detik gagal terus
+            _presentFails = 0; _swapRetryAt = now + 10 * Stopwatch.Frequency;
+            Note(_t.Name + ": gagal tampil ke layar terus (0x" + code.ToString("X8") + "), swapchain dibuat ulang");
+            FreeSwap();
+        }
+
+        // Lepas sumber daya GPU kotak ini lalu buat lagi (kamera disambung ulang); jendela dan tata letak tidak berubah.
+        // Dipanggil thread render di bawah _rl. false = belum bisa, dicoba lagi nanti.
+        bool Rebuild()
+        {
+            long now = Stopwatch.GetTimestamp();
+            if (now < _gpuRetryAt || now < _rebuildAt) return false;
+            int gen = Entry.RebuildGen;
+            Gpu g;
+            try { g = Gpu.For(_devName); }
+            catch (Exception ex)
+            {
+                _gpuRetryAt = now + 3 * Stopwatch.Frequency;
+                lock (_t.Lk) { _t.HasFrame = false; _t.Status = "GPU reset, retrying..."; }
+                Note("GPU belum siap, dicoba lagi: " + ex.Message);
+                return false;
+            }
+            Tile old = _t;
+            old.Stop = true;
+            try { FreeSwap(); } catch { }
+            Tile t = old.CloneSettings();
+            t.G = g;
+            _g = g; _t = t; _gen = gen; _presentFails = 0; _rebuildAt = now + 5 * Stopwatch.Frequency; _stRebuilt++;
+            t.Start((_startSeq++ % 64) * 100);
+            ThreadPool.QueueUserWorkItem(delegate { try { old.Join(); old.DisposeAll(); } catch { } });
+            return true;
         }
 
         protected override void Dispose(bool disposing)
@@ -1157,13 +1286,13 @@ float4 ps(VSO i) : SV_Target
             {
                 try { if (_stTimer != null) { _stTimer.Stop(); _stTimer.Dispose(); } } catch { }
                 lock (All) { All.Remove(this); }
-                _t.Stop = true;
+                Tile t;
                 lock (_rl)
                 {
                     _down = true;
+                    t = _t; t.Stop = true;
                     try { FreeSwap(); } catch { }
                 }
-                var t = _t;
                 ThreadPool.QueueUserWorkItem(delegate { try { t.Join(); t.DisposeAll(); } catch { } });
             }
             base.Dispose(disposing);
@@ -1175,7 +1304,10 @@ float4 ps(VSO i) : SV_Target
     sealed class Wall : Form
     {
         readonly Tile[] _tiles;
-        readonly Gpu _g;
+        Gpu _g;
+        readonly string _devName;
+        int _gen, _presentFails, _streams;
+        long _retryAt;
         readonly Action<string> _log;
         readonly int _fps;
         DX.SwapChain _sc;
@@ -1359,6 +1491,8 @@ float4 ps(VSO i) : SV_Target
             SetStyle(ControlStyles.Opaque | ControlStyles.AllPaintingInWmPaint, true);
             ShowInTaskbar = true;
 
+            _devName = deviceName;
+            _gen = Entry.RebuildGen;
             _g = Gpu.For(deviceName);
             Say("GPU: " + _g.Name);
             int n = urls.Length;
@@ -1384,6 +1518,8 @@ float4 ps(VSO i) : SV_Target
             Say(_useShader ? "render: shader NV12->RGB" : "render: Video Processor (shader gagal: " + _g.ShaderErr + ")");
             int started = 0;
             foreach (var t in _tiles) if (!t.Failed) { t.Start(started * 120); started++; }
+            _streams = started;
+            Interlocked.Add(ref Entry.WallStreams, _streams);
             _rt = new Thread(RenderLoop) { IsBackground = true, Name = "d3d-render" };
             _rt.Start();
             Say("jendela " + bounds.Width + "x" + bounds.Height + ", " + started + " stream, " + _fps + " fps");
@@ -1413,6 +1549,49 @@ float4 ps(VSO i) : SV_Target
             _back = _sc.GetBackBuffer<D3D.Texture2D>(0);
             _rtv = new D3D.RenderTargetView(_g.Dev, _back);
             try { _surf = _sc.GetBackBuffer<DX.Surface1>(0); } catch (Exception ex) { _gdiOk = false; Say("GDI overlay mati: " + ex.Message); }
+        }
+
+        void DisposeSwap()
+        {
+            try { if (_surf != null) _surf.Dispose(); } catch { }
+            try { if (_rtv != null) _rtv.Dispose(); } catch { }
+            try { if (_back != null) _back.Dispose(); } catch { }
+            try { if (_sc != null) _sc.Dispose(); } catch { }
+            _surf = null; _rtv = null; _back = null; _sc = null;
+        }
+
+        // Buat ulang perangkat, swapchain dan semua tile (kamera disambung ulang). Dipanggil thread render.
+        bool Rebuild()
+        {
+            long now = Stopwatch.GetTimestamp();
+            if (now < _retryAt) return false;
+            int gen = Entry.RebuildGen;
+            Gpu g;
+            try { g = Gpu.For(_devName); }
+            catch (Exception ex) { _retryAt = now + 3 * Stopwatch.Frequency; Say("GPU belum siap, dicoba lagi: " + ex.Message); return false; }
+            var old = new List<Tile>();
+            int k = 0;
+            for (int i = 0; i < _tiles.Length && !_stop; i++)
+            {
+                Tile o = _tiles[i];
+                o.Stop = true;
+                try { o.DisposeVp(); } catch { }
+                Tile t = o.CloneSettings();
+                t.G = g;
+                if (o.Failed) { t.Failed = true; t.Status = o.Status; }
+                _tiles[i] = t;
+                if (_zoom == o) _zoom = t;
+                if (!t.Failed) t.Start(k++ * 100);
+                old.Add(o);
+            }
+            DisposeSwap();
+            if (_stg != null) { try { _stg.Dispose(); } catch { } _stg = null; }
+            _g = g; _gen = gen; _presentFails = 0; _retryAt = now + 5 * Stopwatch.Frequency;
+            ThreadPool.QueueUserWorkItem(delegate { foreach (Tile o in old) { try { o.Join(); o.DisposeAll(); } catch { } } });
+            _useShader = _g.Vs != null && _g.Ps != null;
+            Say("gambar GPU dibangun ulang" + (Gpu.LastLost != null ? " (GPU di-reset, " + Gpu.LastLost + ")" : ""));
+            Gpu.LastLost = null;
+            return true;
         }
 
         Rectangle RectOf(Tile t)
@@ -1447,6 +1626,8 @@ float4 ps(VSO i) : SV_Target
 
         void Render()
         {
+            if ((_g.CheckLost() || _gen != Entry.RebuildGen) && !Rebuild()) return;
+            if (_rtv == null) { DisposeSwap(); _gdiOk = true; CreateSwap(); }   // setelah dibangun ulang / swapchain dibuang
             var ctx = _g.Ctx;
             lock (_g.Sync) { ctx.ClearRenderTargetView(_rtv, new RawColor4(0.06f, 0.08f, 0.16f, 1f)); }
             var probes = new List<KeyValuePair<Tile, Rectangle>>();
@@ -1483,6 +1664,19 @@ float4 ps(VSO i) : SV_Target
             if (_gdiOk) Overlay();
             var r = _sc.TryPresent(1, DX.PresentFlags.None);
             if (_frames == 0 || (r.Failure && !_presentLogged)) { _presentLogged = r.Failure; Say("Present: " + r); }
+            if (r.Failure)
+            {
+                SharpDX.Result reason = _g.Dev.DeviceRemovedReason;
+                if (reason.Failure) _g.MarkLost(reason.Code);
+                else if (++_presentFails >= 50)
+                {
+                    _presentFails = 0;
+                    Say("gagal tampil ke layar terus (0x" + r.Code.ToString("X8") + "), swapchain dibuat ulang");
+                    foreach (var t in _tiles) t.DisposeVp();
+                    DisposeSwap();   // dibuat lagi di awal Render berikutnya
+                }
+            }
+            else _presentFails = 0;
             _frames++;
             long now = Stopwatch.GetTimestamp();
             if (now - _lastStat > 5 * Stopwatch.Frequency)
@@ -1778,15 +1972,13 @@ float4 ps(VSO i) : SV_Target
             if (_down) return;
             _down = true;
             _stop = true;
-            foreach (var t in _tiles) t.Stop = true;
+            Interlocked.Add(ref Entry.WallStreams, -_streams); _streams = 0;
             try { if (_rt != null) _rt.Join(2000); } catch { }
+            foreach (var t in _tiles) t.Stop = true;
             foreach (var t in _tiles) t.Join();
             foreach (var t in _tiles) { try { t.DisposeAll(); } catch { } }
             try { if (_stg != null) _stg.Dispose(); } catch { }
-            try { if (_surf != null) _surf.Dispose(); } catch { }
-            try { if (_rtv != null) _rtv.Dispose(); } catch { }
-            try { if (_back != null) _back.Dispose(); } catch { }
-            try { if (_sc != null) _sc.Dispose(); } catch { }
+            DisposeSwap();
             Say("ditutup");
         }
     }
