@@ -1028,6 +1028,8 @@ namespace IproNvrTool
         public bool UpgradeToMain()
         {
             if (d3d == null || d3dPic != null || _stashD3d != null || !HasCamera) return false;
+            // stream dewarp dari kamera dipakai (cara 2): stream utamanya gambar fisheye bulat, jadi gambar yang tampil cukup diperbesar
+            if (Fish != null && Fish.Enabled && Fish.CamStream && FMode != FishMode.Off) return true;
             NvrRecord nvr = Dir.Nvr(NvrId);
             if (nvr == null) return false;
             string url;
