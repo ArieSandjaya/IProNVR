@@ -1644,7 +1644,7 @@ namespace IproNvrTool
             if (has)
             {
                 ToolStripMenuItem fe = new ToolStripMenuItem("Fisheye");
-                string[] names = { "Off (round image)", "Panorama", "Quad (4 corners)", "Virtual PTZ (drag, wheel = zoom)", "Double panorama (top rotated 180\u00B0)" };
+                string[] names = { "Off (round image)", "Panorama", "Quad (4 corners)", "Virtual PTZ (drag, wheel = zoom)", "Double panorama (2 x 180\u00B0)" };
                 for (int k = 0; k < 5; k++)
                 {
                     FishMode fm = (FishMode)k;

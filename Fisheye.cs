@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace IproNvrTool
 {
-    public enum FishMode { Off = 0, Panorama = 1, Quad = 2, Ptz = 3, Dual = 4 }   // Dual: 2 baris panorama (2 tile atas diputar 180 derajat lalu digabung, 2 tile bawah digabung)
+    public enum FishMode { Off = 0, Panorama = 1, Quad = 2, Ptz = 3, Dual = 4 }   // Dual: 2 strip panorama 180 derajat bertumpuk (stream 2x2 dari kamera: 2 tile atas diputar 180 derajat lalu digabung)
 
     /// <summary>Pengaturan lensa fisheye per kamera. Sumber: dewarp di aplikasi (cara 1) atau stream dewarp dari kamera lewat RTSP (cara 2).</summary>
     public class FisheyeRec
@@ -272,6 +272,29 @@ namespace IproNvrTool
             }
         }
 
+        static void CeilingPitch(double zoom, double pOff, out double p0, out double p1)
+        {
+            double ps0 = 75.0 / zoom, pc = Math.Max(5 + ps0 / 2 - 20, Math.Min(84 - ps0 / 2 + 20, 42.5 + pOff));
+            p0 = pc - ps0 / 2; p1 = pc + ps0 / 2;
+            if (p1 > 89) { p0 -= p1 - 89; p1 = 89; }
+            if (p0 < 0) { p1 -= p0; p0 = 0; }
+        }
+
+        /// <summary>Buka sebagian lingkaran ke baris ry..ry+rh: kolom = arah putar y0..y1, baris = kemiringan p0..p1.</summary>
+        static void Strip(Lut l, int ow, int ry, int rh, int mount, double y0, double y1, double p0, double p1, double rot,
+            double cx, double cy, double R, double half, int sw, int sh)
+        {
+            for (int j = 0; j < rh; j++)
+            {
+                double p = p0 + (j + 0.5) / rh * (p1 - p0);
+                for (int i = 0; i < ow; i++)
+                {
+                    double y = y0 + (i + 0.5) / ow * (y1 - y0);
+                    Project(l, (ry + j) * ow + i, Forward(mount, y, p, rot), cx, cy, R, half, sw, sh);
+                }
+            }
+        }
+
         static Lut Build(int sw, int sh, int ow, int oh, FisheyeRec r, FishMode m, double yaw, double pitch, double hfov)
         {
             var l = new Lut();
@@ -294,21 +317,19 @@ namespace IproNvrTool
                 }
                 else
                 {
-                    double ps0 = 75.0 / zoom, pc = Math.Max(5 + ps0 / 2 - 20, Math.Min(84 - ps0 / 2 + 20, 42.5 + pOff));
                     y0 = yaw; y1 = yaw + 360;                                // putar: geser awal panorama (melingkar)
-                    p0 = pc - ps0 / 2; p1 = pc + ps0 / 2;
-                    if (p1 > 89) { p0 -= p1 - 89; p1 = 89; }
-                    if (p0 < 0) { p1 -= p0; p0 = 0; }
+                    CeilingPitch(zoom, pOff, out p0, out p1);
                 }
-                for (int j = 0; j < oh; j++)
-                {
-                    double p = p0 + (j + 0.5) / oh * (p1 - p0);
-                    for (int i = 0; i < ow; i++)
-                    {
-                        double y = y0 + (i + 0.5) / ow * (y1 - y0);
-                        Project(l, j * ow + i, Forward(mt, y, p, r.Rot), cx, cy, R, half, sw, sh);
-                    }
-                }
+                Strip(l, ow, 0, oh, mt, y0, y1, p0, p1, r.Rot, cx, cy, R, half, sw, sh);
+            }
+            else if (m == FishMode.Dual)
+            {
+                // langit-langit: lingkaran dibuka sebagai silinder, dua strip 180 derajat bertumpuk, keduanya tegak (seperti dewarp di kamera)
+                double p0, p1;
+                CeilingPitch(zoom, pOff, out p0, out p1);
+                int th = oh / 2;
+                Strip(l, ow, 0, th, mt, yaw + 180, yaw + 360, p0, p1, r.Rot, cx, cy, R, half, sw, sh);
+                Strip(l, ow, th, oh - th, mt, yaw, yaw + 180, p0, p1, r.Rot, cx, cy, R, half, sw, sh);
             }
             else if (m == FishMode.Quad)
             {
@@ -358,9 +379,9 @@ namespace IproNvrTool
         {
             ow = Math.Max(16, ow & ~1);
             oh = Math.Max(16, oh & ~1);
-            if (mode == FishMode.Dual)
+            if (mode == FishMode.Dual && (r.CamStream || r.Mount != 0))
             {
-                // stream kamera sudah terbagi 4 (2x2): langsung susun ulang; gambar bulat mentah: dewarp Quad dulu
+                // stream kamera sudah terbagi 4 (2x2): langsung susun ulang; dinding/meja: dewarp Quad dulu (langit-langit: lihat Build)
                 if (r.CamStream) return Stack(src, ow, oh);
                 using (Bitmap q = Render(src, r, FishMode.Quad, yawDeg, pitchDeg, hfovDeg, ow, oh)) return Stack(q, ow, oh);
             }
