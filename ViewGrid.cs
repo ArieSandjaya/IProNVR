@@ -1028,6 +1028,8 @@ namespace IproNvrTool
         public bool UpgradeToMain()
         {
             if (d3d == null || d3dPic != null || _stashD3d != null || !HasCamera) return false;
+            // stream dewarp dari kamera dipakai (cara 2): stream utamanya gambar fisheye bulat, jadi gambar yang tampil cukup diperbesar
+            if (Fish != null && Fish.Enabled && Fish.CamStream && FMode != FishMode.Off) return true;
             NvrRecord nvr = Dir.Nvr(NvrId);
             if (nvr == null) return false;
             string url;
@@ -1644,7 +1646,7 @@ namespace IproNvrTool
             if (has)
             {
                 ToolStripMenuItem fe = new ToolStripMenuItem("Fisheye");
-                string[] names = { "Off (round image)", "Panorama", "Quad (4 corners)", "Virtual PTZ (drag, wheel = zoom)", "Double panorama (top rotated 180\u00B0)" };
+                string[] names = { "Off (round image)", "Panorama", "Quad (4 corners)", "Virtual PTZ (drag, wheel = zoom)", "Double panorama (2 x 180\u00B0)" };
                 for (int k = 0; k < 5; k++)
                 {
                     FishMode fm = (FishMode)k;

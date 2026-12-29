@@ -62,7 +62,7 @@ namespace IproNvrTool
             cmbMount.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbMount.Items.AddRange(new object[] { "Ceiling (facing down)", "Wall", "Desk / floor (facing up)" });
             cmbMode.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbMode.Items.AddRange(new object[] { "Panorama", "Quad (4 sudut)", "PTZ virtual", "Panorama ganda (atas diputar 180\u00B0)" });
+            cmbMode.Items.AddRange(new object[] { "Panorama", "Quad (4 sudut)", "PTZ virtual", "Panorama ganda (2 x 180\u00B0)" });
             SetupNum(numFov, 90, 360, 1, 0);
             SetupNum(numCx, 0, 1, 0.005m, 3);
             SetupNum(numCy, 0, 1, 0.005m, 3);
