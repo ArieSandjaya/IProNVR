@@ -136,7 +136,7 @@ namespace IproNvrTool
             open.Text = "Open admin page";
             open.Dock = DockStyle.Right;
             open.Width = Asm.S(150);
-            open.Click += delegate { try { System.Diagnostics.Process.Start(AppSettings.Current.ServerUrl); } catch (Exception ex) { MessageBox.Show(ex.Message); } };
+            open.Click += delegate { try { System.Diagnostics.Process.Start(ServerLink.NormalizeUrl(AppSettings.Current.ServerUrl) ?? AppSettings.Current.ServerUrl); } catch (Exception ex) { MessageBox.Show(ex.Message); } };
             banner.Controls.Add(lbl);
             banner.Controls.Add(open);
             Controls.Add(banner);
