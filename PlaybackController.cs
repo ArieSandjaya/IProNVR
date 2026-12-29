@@ -5,6 +5,54 @@ using System.Windows.Forms;
 
 namespace IproNvrTool
 {
+    /// <summary>Frame playback dari thread latar ke area tampilan. JPEG di-decode di thread pemutar (bukan thread UI) dan hanya frame
+    /// terbaru per kamera yang dikirim ke UI. Satu BeginInvoke + decode di thread UI per frame membuat antrean UI menumpuk tanpa batas:
+    /// tombol tidak responsif dan memori naik sampai aplikasi di-restart.</summary>
+    class PlaybackFramePump
+    {
+        readonly Control host;
+        readonly ViewGrid grid;
+        sealed class Latest { public byte[] Jpg; public Image Img; public bool Posted; }
+        readonly Dictionary<string, Latest> latest = new Dictionary<string, Latest>();
+
+        public PlaybackFramePump(Control host, ViewGrid grid) { this.host = host; this.grid = grid; }
+
+        public void Push(long nvrId, int ch, byte[] jpg)
+        {
+            if (!host.IsHandleCreated || host.IsDisposed) return;
+            Image img = null;
+            try { img = Ui.DecodeImage(jpg); } catch { }
+            string key = nvrId + ":" + ch;
+            Latest l; bool post;
+            lock (latest)
+            {
+                if (!latest.TryGetValue(key, out l)) latest[key] = l = new Latest();
+                if (l.Img != null) l.Img.Dispose();   // frame lama yang belum sempat tampil
+                l.Jpg = jpg; l.Img = img;
+                post = !l.Posted; l.Posted = true;
+            }
+            if (!post) return;
+            try
+            {
+                host.BeginInvoke((Action)delegate
+                {
+                    byte[] j; Image im;
+                    lock (latest) { j = l.Jpg; im = l.Img; l.Jpg = null; l.Img = null; l.Posted = false; }
+                    if (j == null) return;
+                    bool used = false;
+                    foreach (ViewCell c in grid.Cells)
+                        if (c.Playback && c.NvrId == nvrId && c.Channel == ch)
+                        {
+                            if (!used && im != null) { c.ShowFrame(j, im); used = true; }
+                            else c.ShowFrame(j);
+                        }
+                    if (!used && im != null) im.Dispose();
+                });
+            }
+            catch { lock (latest) { l.Posted = false; } }
+        }
+    }
+
     /// <summary>Playback di dalam satu ViewGrid (dipakai Live window): satu PlaybackEngine per NVR, gambar masuk ke area kamera
     /// yang sama, jadi tetap di tampilan live (tidak pindah ke Operation window).</summary>
     public class PlaybackController : IDisposable
@@ -14,11 +62,13 @@ namespace IproNvrTool
         readonly Dictionary<long, PlaybackEngine> engines = new Dictionary<long, PlaybackEngine>();
         public event Action<string> Info;
         public event Action ModeChanged;
+        readonly PlaybackFramePump pump;
 
         public PlaybackController(ViewGrid grid, Control host)
         {
             this.grid = grid;
             this.host = host;
+            pump = new PlaybackFramePump(host, grid);
             grid.MaximizedChanged += delegate { if (grid.PlaybackMode) SyncEngines(true); };
             grid.CellAssigned += delegate(int idx, long nid, int ch) { if (grid.PlaybackMode) SyncEngines(true); };
             grid.CellUnassigned += delegate(int idx) { if (grid.PlaybackMode) SyncEngines(false); };
@@ -112,7 +162,7 @@ namespace IproNvrTool
                     if ((NvrDrivers.For(nvr).Capabilities & NvrCaps.Playback) == 0) continue;   // merek ini belum punya playback
                     e = PlaybackEngine.Create(nvr);
                     long nid = kv.Key;
-                    e.Frame += delegate(int ch, byte[] jpg) { OnFrame(nid, ch, jpg); };
+                    e.Frame += delegate(int ch, byte[] jpg) { pump.Push(nid, ch, jpg); };
                     e.ChannelStatus += delegate(int ch, string msg)
                     {
                         try
@@ -137,46 +187,6 @@ namespace IproNvrTool
                 e.SetChannels(kv.Value);
                 if (resume && !isNew && kv.Value.Count > 0 && e.Active && e.CurUtc.HasValue) e.Resume(e.CurUtc.Value);
             }
-        }
-
-        // Frame per kamera: JPEG di-decode di thread pemutar (bukan thread UI) dan hanya frame terbaru per kamera yang dikirim ke UI.
-        // Sebelumnya tiap frame = satu BeginInvoke + decode di thread UI: dengan banyak kamera antrean UI menumpuk, tombol tidak responsif.
-        sealed class Latest { public byte[] Jpg; public Image Img; public bool Posted; }
-        readonly Dictionary<string, Latest> latest = new Dictionary<string, Latest>();
-
-        void OnFrame(long nvrId, int ch, byte[] jpg)
-        {
-            if (!host.IsHandleCreated || host.IsDisposed) return;
-            Image img = null;
-            try { img = Ui.DecodeImage(jpg); } catch { }
-            string key = nvrId + ":" + ch;
-            Latest l; bool post;
-            lock (latest)
-            {
-                if (!latest.TryGetValue(key, out l)) latest[key] = l = new Latest();
-                if (l.Img != null) l.Img.Dispose();   // frame lama yang belum sempat tampil
-                l.Jpg = jpg; l.Img = img;
-                post = !l.Posted; l.Posted = true;
-            }
-            if (!post) return;
-            try
-            {
-                host.BeginInvoke((Action)delegate
-                {
-                    byte[] j; Image im;
-                    lock (latest) { j = l.Jpg; im = l.Img; l.Jpg = null; l.Img = null; l.Posted = false; }
-                    if (j == null) return;
-                    bool used = false;
-                    foreach (ViewCell c in grid.Cells)
-                        if (c.Playback && c.NvrId == nvrId && c.Channel == ch)
-                        {
-                            if (!used && im != null) { c.ShowFrame(j, im); used = true; }
-                            else c.ShowFrame(j);
-                        }
-                    if (!used && im != null) im.Dispose();
-                });
-            }
-            catch { lock (latest) { l.Posted = false; } }
         }
 
         /// <summary>Semua kamera di tampilan ini diputar dari waktu itu (UTC), tetap di area yang sama.</summary>
