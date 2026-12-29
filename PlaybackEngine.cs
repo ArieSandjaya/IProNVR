@@ -167,7 +167,8 @@ namespace IproNvrTool
                     ChanOut co;
                     lock (outs) { if (!outs.TryGetValue(c, out co)) co = null; }
                     double v = 0;
-                    if (co != null) lock (co.Q) { foreach (Gop g in co.Q) v += g.Dur; v += co.Playing; }
+                    // yang masih didekode ikut dihitung: kalau tidak, data terus diambil selama ffmpeg belum selesai
+                    if (co != null) lock (co.Q) { foreach (Gop g in co.Q) v += g.Dur; v += co.Playing + co.Decoding * co.LastDur; }
                     min = Math.Min(min, v);
                 }
             }
@@ -191,7 +192,7 @@ namespace IproNvrTool
                 }
                 else if (since < IntervalMs / Speed) return;
                 lastFetchStart = now;
-                worker.Post(delegate { Fetch(); });
+                worker.Post(delegate { Fetch(true); });
             }
             else if (m == "FF" || m == "REW")
             {
@@ -200,7 +201,7 @@ namespace IproNvrTool
                 // H.264/H.265: lompatan antar-GOP ditentukan NVR, jadi kecepatan terasa hanya bila GOP diambil sesering saat PLAY
                 if (unchecked(now - lastFetchStart) < (gopMode ? Math.Min(IntervalMs, 500) : IntervalMs)) return;
                 lastFetchStart = now;
-                worker.Post(delegate { Fetch(); });
+                worker.Post(delegate { Fetch(true); });
             }
         }
 
@@ -355,7 +356,8 @@ namespace IproNvrTool
         int lastFetchTick;
         double periodMs = 1500;
 
-        void Fetch()
+        /// <summary>paced = dipanggil timer: kamera yang antreannya masih penuh dilewati dulu. Perintah (goto, step, dsb.) selalu mengambil.</summary>
+        void Fetch(bool paced = false)
         {
             int nowTick = Environment.TickCount;
             if (lastFetchTick != 0)
@@ -373,7 +375,7 @@ namespace IproNvrTool
             {
                 Parallel.ForEach(list, po, delegate(int ch)
                 {
-                    try { FetchOne(ch); }
+                    try { if (!paced || !Backlogged(ch, list.Count)) FetchOne(ch); }
                     catch (Exception ex) { Log.Write("Playback CAM " + ch + ": " + ex.Message); }
                 });
             }
@@ -495,14 +497,35 @@ namespace IproNvrTool
 
         class ChanOut
         {
+            public int Decoding;     // GOP yang sedang / menunggu didekode (diubah dengan Interlocked)
             public readonly Queue<Gop> Q = new Queue<Gop>();
             public bool Running;
             public double Playing;   // sisa detik rekaman pada GOP yang sedang diputar (perkiraan)
             public double LastDur = 1.0;
         }
         readonly Dictionary<int, ChanOut> outs = new Dictionary<int, ChanOut>();
-        static readonly SemaphoreSlim decodeSlots = new SemaphoreSlim(Math.Max(2, Environment.ProcessorCount / 2));
+        static readonly int slotCount = Math.Max(2, Environment.ProcessorCount / 2);
+        static readonly SemaphoreSlim decodeSlots = new SemaphoreSlim(slotCount);
         volatile int playGen;
+
+        ChanOut Out(int ch)
+        {
+            lock (outs)
+            {
+                ChanOut co;
+                if (!outs.TryGetValue(ch, out co)) { co = new ChanOut(); outs[ch] = co; }
+                return co;
+            }
+        }
+
+        /// <summary>Kamera ini sudah punya cukup data yang menunggu. Tanpa batas ini, bila dekode lebih lambat daripada pengambilan
+        /// (gambar besar, banyak kamera, atau satu kamera tanpa rekaman), GOP menumpuk di memori sampai aplikasi di-restart.</summary>
+        bool Backlogged(int ch, int cameras)
+        {
+            ChanOut co = Out(ch);
+            int perCamera = Math.Max(2, slotCount / Math.Max(1, cameras) + 1);
+            lock (co.Q) return co.Decoding >= perCamera || co.Q.Count >= 4;
+        }
 
         /// <summary>Buang antrian putar, termasuk GOP yang sedang diputar / didekode. Hanya dipanggil dari thread pekerja.</summary>
         void Flush()
@@ -534,6 +557,8 @@ namespace IproNvrTool
             int width = DecodeWidth;
             if (wp != null) { try { width = wp(); } catch { } }
             bool still = Mode == "PAUSE";
+            ChanOut waiting = Out(ch);
+            Interlocked.Increment(ref waiting.Decoding);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 bool got = false;
@@ -541,7 +566,7 @@ namespace IproNvrTool
                 {
                     decodeSlots.Wait();
                     got = true;
-                    if (disposed) return;
+                    if (disposed || gen != playGen) return;   // sudah pindah posisi / arah: tidak perlu didekode
                     string err;
                     List<byte[]> jpgs = FfmpegPipe.DecodeOnce(exe, h265, width, data, out err, true);
                     if (jpgs.Count == 0)
@@ -557,19 +582,19 @@ namespace IproNvrTool
                     Enqueue(ch, jpgs, gStart, gDur, gen, backward);
                 }
                 catch (Exception ex) { Log.Write("Decode playback CAM " + ch + ": " + ex.Message); }
-                finally { if (got) decodeSlots.Release(); }
+                finally
+                {
+                    Interlocked.Decrement(ref waiting.Decoding);
+                    if (got) decodeSlots.Release();
+                }
             });
         }
 
         /// <summary>Antrian putar per kamera: GOP berikutnya tidak dibuang saat GOP sebelumnya masih diputar (penyebab loncat/patah-patah).</summary>
         void Enqueue(int ch, List<byte[]> jpgs, DateTime? start, double dur, int gen, bool backward)
         {
-            ChanOut co;
+            ChanOut co = Out(ch);
             bool startThread = false;
-            lock (outs)
-            {
-                if (!outs.TryGetValue(ch, out co)) { co = new ChanOut(); outs[ch] = co; }
-            }
             lock (co.Q)
             {
                 if (gen != playGen) return;   // hasil dekode dari sebelum ganti arah / posisi

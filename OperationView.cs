@@ -951,10 +951,13 @@ namespace IproNvrTool
             foreach (ViewCell c in Grid.Cells) c.Independent = c.HasCamera && want.ContainsKey(IKey(c.NvrId, c.Channel));
         }
 
+        PlaybackFramePump pump;
+
         PlaybackEngine NewEngine(NvrRecord nvr, long nid)
         {
             PlaybackEngine e = PlaybackEngine.Create(nvr);
-            e.Frame += delegate(int ch, byte[] jpg) { OnPlaybackFrame(nid, ch, jpg); };
+            if (pump == null) pump = new PlaybackFramePump(this, Grid);
+            e.Frame += delegate(int ch, byte[] jpg) { pump.Push(nid, ch, jpg); };
             e.ChannelStatus += delegate(int ch, string msg)
             {
                 try
@@ -980,20 +983,6 @@ namespace IproNvrTool
                 return Math.Max(320, Math.Min(2560, w));
             };
             return e;
-        }
-
-        void OnPlaybackFrame(long nvrId, int ch, byte[] jpg)
-        {
-            if (!IsHandleCreated || IsDisposed) return;
-            try
-            {
-                BeginInvoke((Action)delegate
-                {
-                    foreach (ViewCell c in Grid.Cells)
-                        if (c.Playback && c.NvrId == nvrId && c.Channel == ch) c.ShowFrame(jpg);
-                });
-            }
-            catch { }
         }
 
         void PlayAtUtc(DateTime utc)
