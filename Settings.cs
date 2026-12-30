@@ -16,6 +16,17 @@ namespace IproNvrTool
         public string Screen = "";
     }
 
+    /// <summary>Posisi satu jendela aplikasi (jendela utama, Live window, Map, Sequence Explorer), dipulihkan saat aplikasi hidup lagi.</summary>
+    public class WinRec
+    {
+        public string Key = "";        // "main", "live1".."live4", "map", "search"
+        public bool Detached;          // jendela lepas (true) atau tab di jendela utama
+        public int X, Y, W, H;         // posisi/ukuran saat tidak maximize
+        public bool Max;
+        public bool Full;              // layar penuh (F11), hanya jendela utama
+        public string Screen = "";     // DeviceName monitor Windows
+    }
+
     public class AppSettings
     {
         public string Host = "192.168.1.100";
@@ -41,6 +52,8 @@ namespace IproNvrTool
         public bool AdaptiveStream = true;      // adaptive stream (seperti XProtect): stream utama bila kotak cukup besar, selain itu substream
         public bool D3dLive = true;             // Operation/Live window memakai dekode GPU + Direct3D bila modul dan DLL ffmpeg 9 tersedia
         public System.Collections.Generic.List<D3dOpenRec> D3dOpen = new System.Collections.Generic.List<D3dOpenRec>();   // Wall Direct3D yang terbuka (dipulihkan saat aplikasi dihidupkan)                 // fps gambar Wall Direct3D
+        public System.Collections.Generic.List<D3dOpenRec> MosaicOpen = new System.Collections.Generic.List<D3dOpenRec>(); // Mosaic GPU yang terbuka
+        public System.Collections.Generic.List<WinRec> OpenWindows = new System.Collections.Generic.List<WinRec>();       // susunan jendela terakhir
         public string MosaicGpu = "auto";       // GPU untuk Mosaic GPU: auto (NVIDIA lalu Intel), nvidia, intel
         public string RelayAddress = "";        // opsional: alamat relay MediaMTX bila di mesin lain, mis. 192.168.1.20 atau 192.168.1.20:8554 (kosong = ikut server)
         public bool UseRelay = false;           // live lewat relay RTSP di server (MediaMTX); cadangan: kamera langsung

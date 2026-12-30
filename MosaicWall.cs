@@ -473,7 +473,50 @@ namespace IproNvrTool
             s.Worker.Start();
             f.Show();
             tile.Start(1500);
+            Remember(g, screen, true);
+            f.FormClosed += delegate(object o, FormClosedEventArgs e)
+            {
+                // hanya penutupan oleh pengguna (Esc / Alt+F4) yang menghapus catatan; restart dan keluar aplikasi tetap dipulihkan
+                if (!D3dWall.Exiting && e.CloseReason == CloseReason.UserClosing) Remember(g, screen, false);
+            };
             return null;
+        }
+
+        static void Remember(GroupRec g, Screen s, bool add)
+        {
+            try
+            {
+                var list = AppSettings.Current.MosaicOpen;
+                lock (list)
+                {
+                    list.RemoveAll(delegate(D3dOpenRec r) { return r.GroupId == g.Id && r.Screen == s.DeviceName; });
+                    if (add) list.Add(new D3dOpenRec { GroupId = g.Id, GroupName = g.Name, Screen = s.DeviceName });
+                }
+                AppSettings.Current.Save();
+            }
+            catch (Exception ex) { Log.Write("Mosaic GPU: failed to save state: " + ex.Message); }
+        }
+
+        /// <summary>Buka kembali Mosaic GPU yang terbuka saat aplikasi terakhir mati (group + monitor yang sama).</summary>
+        public static void RestoreOpen()
+        {
+            List<D3dOpenRec> recs;
+            var src = AppSettings.Current.MosaicOpen;
+            lock (src) recs = new List<D3dOpenRec>(src);
+            foreach (D3dOpenRec r in recs)
+            {
+                try
+                {
+                    Screen sc = null;
+                    foreach (Screen s in Screen.AllScreens) if (s.DeviceName == r.Screen) sc = s;
+                    if (sc == null) { Log.Write("Mosaic GPU: monitor " + r.Screen + " not present, '" + r.GroupName + "' not restored"); continue; }
+                    GroupRec g = AsmDb.GetGroup(r.GroupId);
+                    if (g == null) { Log.Write("Mosaic GPU: group '" + r.GroupName + "' not found"); continue; }
+                    string err = Open(g, sc);
+                    if (err != null) Log.Write("Mosaic GPU restore '" + g.Name + "': " + err.Replace("\n", " "));
+                }
+                catch (Exception ex) { Log.Write("Mosaic GPU restore: " + ex.Message); }
+            }
         }
 
         static void OpenMain(Form owner, Cell c)
