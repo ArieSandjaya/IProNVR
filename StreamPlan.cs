@@ -1,5 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Net;
+using System.Text.RegularExpressions;
 
 namespace IproNvrTool
 {
@@ -24,6 +27,96 @@ namespace IproNvrTool
             return t.Replace("{user}", Uri.EscapeDataString(user ?? ""))
                     .Replace("{pass}", Uri.EscapeDataString(pass ?? ""))
                     .Replace("{ip}", ip.Trim());
+        }
+    }
+
+    /// <summary>Zoom lensa motor pada kamera varifocal tanpa mekanik PTZ (mis. WV-U2132LA). Perintahnya langsung ke kamera
+    /// (get_capability, get_vzoom, set_vzoom; Command Interface kamera i-PRO bab 6.3). directctrl lewat NVR ditujukan untuk
+    /// kamera PTZ dan tidak menggerakkan lensa kamera seperti ini. Dipanggil dari thread pekerja PTZ, bukan thread UI.</summary>
+    public static class LensZoom
+    {
+        const int Step = 20;                       // per langkah: x0,2 (nilai set_vzoom = perbesaran x 100)
+        class Info { public bool Motor; public DateTime RetryAt; }
+        static readonly Dictionary<string, Info> cams = new Dictionary<string, Info>();
+
+        /// <summary>True: kamera berlensa motor, zoom sudah ditangani di sini (jangan kirim lewat NVR). dir: 1 tele, -1 wide,
+        /// 0 berhenti. note: pesan singkat untuk pengguna, null bila tidak ada.</summary>
+        public static bool Zoom(NvrRecord nvr, int ch, int dir, out string note)
+        {
+            note = null;
+            CameraRecord cam = Dir.Cam(nvr.Id, ch);
+            if (cam == null || string.IsNullOrWhiteSpace(cam.IpAddress)) return false;
+            string user, pass;
+            Rtsp.Creds(nvr, cam, out user, out pass);
+            var ep = new NvrEndpoint { Host = cam.IpAddress.Trim(), Username = user, Password = pass };
+            string key = ep.Host + "|" + user;
+            Info info;
+            lock (cams) cams.TryGetValue(key, out info);
+            // berhenti: tidak ada yang perlu dikirim ke lensa; jangan sampai menunda perintah stop kamera PTZ
+            if (dir == 0) return info != null && info.Motor;
+            if (info == null || (!info.Motor && DateTime.UtcNow >= info.RetryAt))
+            {
+                info = Probe(ep, out note);
+                lock (cams) cams[key] = info;
+            }
+            if (!info.Motor) return false;
+            try
+            {
+                Match m = Regex.Match(Get(ep, "get_vzoom"), @"VZOOM=(\d+)");
+                if (!m.Success) throw new Exception("get_vzoom did not report the zoom position");
+                int cur = int.Parse(m.Groups[1].Value);
+                int target = Math.Max(100, Math.Min(1080, cur + dir * Step));
+                if (target != cur)
+                {
+                    Get(ep, "set_vzoom?abs_times=" + target);
+                    m = Regex.Match(Get(ep, "get_vzoom"), @"VZOOM=(\d+)");       // posisi sebenarnya: kamera membatasi di maksimum lensanya
+                    if (m.Success) target = int.Parse(m.Groups[1].Value);
+                }
+                note = "Lens zoom x" + (target / 100.0).ToString("0.0");
+            }
+            catch (Exception ex)
+            {
+                note = "Lens zoom failed: " + Describe(ex);
+                Log.Write("Lens zoom " + ep.Host + ": " + Describe(ex));
+            }
+            return true;
+        }
+
+        static Info Probe(NvrEndpoint ep, out string note)
+        {
+            note = null;
+            var info = new Info { RetryAt = DateTime.UtcNow.AddMinutes(1) };
+            try
+            {
+                string text = Get(ep, "get_capability");
+                Match m = Regex.Match(text, @"video_server\.cam_ctrl\.ptz\.v_zoom\s*=\s*([0-9.]+)");
+                double max;
+                info.Motor = m.Success && double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out max) && max > 1;
+                if (!info.Motor) info.RetryAt = DateTime.UtcNow.AddHours(1);
+                var seen = new List<string>();
+                foreach (Match line in Regex.Matches(text, @"video_server\.cam_ctrl\.ptz[^\r\n<&]*")) seen.Add(line.Value.Trim());
+                Log.Write("Lens zoom " + ep.Host + ": " + (info.Motor ? "motorized lens" : "no motorized lens reported, zoom goes through the NVR") +
+                          " [" + (seen.Count == 0 ? "no PTZ lines in get_capability, " + text.Length + " chars" : string.Join("; ", seen.ToArray())) + "]");
+            }
+            catch (Exception ex)
+            {
+                note = "Camera " + ep.Host + ": " + Describe(ex);
+                Log.Write("Lens zoom " + ep.Host + ": " + Describe(ex));
+            }
+            return info;
+        }
+
+        static string Get(NvrEndpoint ep, string cgi)
+        {
+            return NvrSession.DownloadText(ep, "/cgi-bin/" + cgi, 4000);
+        }
+
+        static string Describe(Exception ex)
+        {
+            var we = ex as WebException;
+            var resp = we == null ? null : we.Response as HttpWebResponse;
+            if (resp != null && resp.StatusCode == HttpStatusCode.Unauthorized) return "camera login rejected (lens zoom needs the camera administrator login)";
+            return ex.Message;
         }
     }
 

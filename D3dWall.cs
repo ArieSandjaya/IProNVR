@@ -396,8 +396,11 @@ namespace IproNvrTool
                 if (i < 0 || i >= recNvr.Count || !AsmApp.Can(Perm.Camera)) return;
                 NvrRecord nv = Dir.Nvr(recNvr[i]); int ch = recCh[i];
                 if (nv == null) return;
+                if (zoom != 0 && PtzWorker.Pending > 0) return;
                 PtzWorker.Post(delegate
                 {
+                    string note;
+                    if (pan == 0 && tilt == 0 && LensZoom.Zoom(nv, ch, Math.Sign(zoom), out note)) return;   // lensa motor: langsung ke kamera
                     NvrSession ss = Pool.Control(nv);
                     ss.EnsureLogin();
                     ss.Cmd("directctrl.cgi", "CH=" + ch + "&PAN=" + pan + "&TILT=" + tilt + "&ZOOM=" + zoom + "&PC=AS60");
