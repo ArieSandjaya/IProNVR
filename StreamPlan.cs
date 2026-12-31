@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace IproNvrTool
 {
@@ -32,29 +33,70 @@ namespace IproNvrTool
 
     /// <summary>Zoom lensa motor pada kamera varifocal tanpa mekanik PTZ (mis. WV-U2132LA). Perintahnya langsung ke kamera
     /// (get_capability, get_vzoom, set_vzoom; Command Interface kamera i-PRO bab 6.3). directctrl lewat NVR ditujukan untuk
-    /// kamera PTZ dan tidak menggerakkan lensa kamera seperti ini. Dipanggil dari thread pekerja PTZ, bukan thread UI.</summary>
+    /// kamera PTZ dan tidak menggerakkan lensa kamera seperti ini. Zoom dipanggil dari thread pekerja, bukan thread UI.</summary>
     public static class LensZoom
     {
         const int Step = 20;                       // per langkah: x0,2 (nilai set_vzoom = perbesaran x 100)
-        class Info { public bool Motor; public DateTime RetryAt; }
+        class Info { public bool Motor, Probing, LoginRejected; public DateTime RetryAt; }
         static readonly Dictionary<string, Info> cams = new Dictionary<string, Info>();
+
+        const string LoginNote = "camera login rejected (lens zoom needs the camera administrator login)";
+
+        /// <summary>Alamat + login kamera. null bila kamera tidak dikenal atau bukan di NVR i-PRO (CGI ini khusus kamera i-PRO).</summary>
+        static NvrEndpoint Endpoint(NvrRecord nvr, int ch, out string key)
+        {
+            key = null;
+            if (nvr == null || BrandCgi.Norm(nvr.Brand) != BrandCgi.Ipro) return null;
+            CameraRecord cam = Dir.Cam(nvr.Id, ch);
+            if (cam == null || string.IsNullOrWhiteSpace(cam.IpAddress)) return null;
+            string user, pass;
+            Rtsp.Creds(nvr, cam, out user, out pass);
+            var ep = new NvrEndpoint { Host = cam.IpAddress.Trim(), Username = user, Password = pass };
+            key = ep.Host + "|" + user + "|" + (pass ?? "").GetHashCode();   // ganti password = diperiksa ulang
+            return ep;
+        }
+
+        /// <summary>Jawaban cepat untuk UI (tidak menunggu jaringan): true bila sudah diketahui berlensa motor. Bila belum
+        /// diketahui, pemeriksaan kamera dijalankan di latar belakang dan jawabannya tersedia pada panggilan berikutnya.
+        /// loginNote: pesan bila kamera menolak login, selain itu null.</summary>
+        public static bool IsMotor(NvrRecord nvr, int ch, out string loginNote)
+        {
+            loginNote = null;
+            string key;
+            NvrEndpoint ep = Endpoint(nvr, ch, out key);
+            if (ep == null) return false;
+            lock (cams)
+            {
+                Info info;
+                if (cams.TryGetValue(key, out info) && (info.Motor || info.Probing || DateTime.UtcNow < info.RetryAt))
+                {
+                    if (info.LoginRejected) loginNote = "Camera " + ep.Host + ": " + LoginNote;
+                    return info.Motor;
+                }
+                cams[key] = new Info { Probing = true };
+            }
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string ignored;
+                Info found = Probe(ep, out ignored);
+                lock (cams) cams[key] = found;
+            });
+            return false;
+        }
 
         /// <summary>True: kamera berlensa motor, zoom sudah ditangani di sini (jangan kirim lewat NVR). dir: 1 tele, -1 wide,
         /// 0 berhenti. note: pesan singkat untuk pengguna, null bila tidak ada.</summary>
         public static bool Zoom(NvrRecord nvr, int ch, int dir, out string note)
         {
             note = null;
-            CameraRecord cam = Dir.Cam(nvr.Id, ch);
-            if (cam == null || string.IsNullOrWhiteSpace(cam.IpAddress)) return false;
-            string user, pass;
-            Rtsp.Creds(nvr, cam, out user, out pass);
-            var ep = new NvrEndpoint { Host = cam.IpAddress.Trim(), Username = user, Password = pass };
-            string key = ep.Host + "|" + user;
+            string key;
+            NvrEndpoint ep = Endpoint(nvr, ch, out key);
+            if (ep == null) return false;
             Info info;
             lock (cams) cams.TryGetValue(key, out info);
             // berhenti: tidak ada yang perlu dikirim ke lensa; jangan sampai menunda perintah stop kamera PTZ
             if (dir == 0) return info != null && info.Motor;
-            if (info == null || (!info.Motor && DateTime.UtcNow >= info.RetryAt))
+            if (info == null || info.Probing || (!info.Motor && DateTime.UtcNow >= info.RetryAt))
             {
                 info = Probe(ep, out note);
                 lock (cams) cams[key] = info;
@@ -95,13 +137,16 @@ namespace IproNvrTool
                 if (!info.Motor) info.RetryAt = DateTime.UtcNow.AddHours(1);
                 var seen = new List<string>();
                 foreach (Match line in Regex.Matches(text, @"video_server\.cam_ctrl\.ptz[^\r\n<&]*")) seen.Add(line.Value.Trim());
-                Log.Write("Lens zoom " + ep.Host + ": " + (info.Motor ? "motorized lens" : "no motorized lens reported, zoom goes through the NVR") +
+                Log.Write("Lens zoom " + ep.Host + ": " + (info.Motor ? "motorized lens" : "no motorized lens reported") +
                           " [" + (seen.Count == 0 ? "no PTZ lines in get_capability, " + text.Length + " chars" : string.Join("; ", seen.ToArray())) + "]");
             }
             catch (Exception ex)
             {
-                note = "Camera " + ep.Host + ": " + Describe(ex);
-                Log.Write("Lens zoom " + ep.Host + ": " + Describe(ex));
+                string why = Describe(ex);
+                info.LoginRejected = why == LoginNote;
+                if (info.LoginRejected) info.RetryAt = DateTime.UtcNow.AddHours(1);   // jangan mengulang login salah (risiko akun terkunci)
+                note = "Camera " + ep.Host + ": " + why;
+                Log.Write("Lens zoom " + ep.Host + ": " + why);
             }
             return info;
         }
@@ -115,7 +160,7 @@ namespace IproNvrTool
         {
             var we = ex as WebException;
             var resp = we == null ? null : we.Response as HttpWebResponse;
-            if (resp != null && resp.StatusCode == HttpStatusCode.Unauthorized) return "camera login rejected (lens zoom needs the camera administrator login)";
+            if (resp != null && resp.StatusCode == HttpStatusCode.Unauthorized) return LoginNote;
             return ex.Message;
         }
     }

@@ -121,6 +121,12 @@ namespace IproNvrTool
             }
         }
 
+        /// <summary>Pesan singkat di bawah toolbar (mis. posisi zoom lensa).</summary>
+        public void Say(string note)
+        {
+            if (note != null && Visible && IsHandleCreated) tip.Show(note, this, 0, Height + Asm.S(4), 2500);
+        }
+
         protected override void Dispose(bool disposing) { if (disposing) tip.Dispose(); base.Dispose(disposing); }
     }
 
@@ -237,29 +243,12 @@ namespace IproNvrTool
             NvrRecord nvr; int ch;
             if (holdNvr != null) { nvr = holdNvr; ch = holdCh; }
             else if (!Need(out nvr, out ch)) return;
-            if (zoom != 0 && worker.Pending > 0) return;       // jangan menumpuk perintah zoom saat tombol ditahan
             worker.Post(delegate
             {
-                if (pan == 0 && tilt == 0)
-                {
-                    // kamera varifocal (lensa motor): zoom langsung ke kamera, bukan lewat PTZ NVR
-                    string note;
-                    bool done = LensZoom.Zoom(nvr, ch, Math.Sign(zoom), out note);
-                    Say(note);
-                    if (done) return;
-                }
                 NvrSession s = Pool.Control(nvr);
                 s.EnsureLogin();
                 s.Cmd("directctrl.cgi", "CH=" + ch + "&PAN=" + pan + "&TILT=" + tilt + "&ZOOM=" + zoom + "&PC=AS60");
             });
-        }
-
-        /// <summary>Pesan singkat di atas panel (dipanggil dari thread pekerja).</summary>
-        void Say(string note)
-        {
-            if (note == null || !IsHandleCreated) return;
-            try { BeginInvoke(new Action(delegate { if (Visible) tips.Show(note, this, Asm.S(6), Asm.S(4), 2500); })); }
-            catch (InvalidOperationException) { }
         }
 
         void Ctl(string query)
