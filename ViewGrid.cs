@@ -91,6 +91,54 @@ namespace IproNvrTool
         }
     }
 
+    /// <summary>PictureBox playback dengan zoom digital: saat di-zoom hanya bagian gambar di sekitar titik (cx, cy) yang digambar memenuhi
+    /// kotak. Image tidak diubah, jadi snapshot tetap utuh. Batas 1x-8x, sama dengan zoom live.</summary>
+    public class ZoomPicture : PictureBox
+    {
+        float zoom = 1f, cx = 0.5f, cy = 0.5f;
+        public float Zoom { get { return zoom; } }
+        public bool Zoomed { get { return zoom > 1.01f; } }
+
+        /// <summary>Kalikan zoom; titik (u, v) pada kotak (0..1) tetap di tempatnya.</summary>
+        public void ZoomAt(float f, float u, float v)
+        {
+            float z1 = Math.Max(1f, Math.Min(8f, zoom * f));
+            if (z1 < 1.02f) z1 = 1f;
+            float sx = cx + (u - 0.5f) / zoom, sy = cy + (v - 0.5f) / zoom;
+            zoom = z1;
+            cx = sx - (u - 0.5f) / z1; cy = sy - (v - 0.5f) / z1;
+            Clamp();
+        }
+
+        /// <summary>Geser tampilan sejauh (dx, dy) piksel layar.</summary>
+        public void Pan(int dx, int dy)
+        {
+            if (!Zoomed) return;
+            cx -= dx / (zoom * Math.Max(1, Width)); cy -= dy / (zoom * Math.Max(1, Height));
+            Clamp();
+        }
+
+        public void ResetZoom() { zoom = 1f; cx = cy = 0.5f; Invalidate(); }
+
+        void Clamp()
+        {
+            float half = 0.5f / zoom;
+            cx = Math.Max(half, Math.Min(1f - half, cx));
+            cy = Math.Max(half, Math.Min(1f - half, cy));
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Image img = Image;
+            if (!Zoomed || img == null) { base.OnPaint(e); return; }
+            float w = img.Width / zoom, h = img.Height / zoom;
+            e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear;
+            e.Graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            e.Graphics.DrawImage(img, ClientRectangle, new RectangleF(cx * img.Width - w / 2, cy * img.Height - h / 2, w, h), GraphicsUnit.Pixel);
+        }
+    }
+
     /// <summary>Satu area gambar: live (LiveTile) atau playback (PictureBox).</summary>
     public class ViewCell : Panel
     {
@@ -337,7 +385,18 @@ namespace IproNvrTool
 
         void OnWheel(object s, MouseEventArgs e)
         {
-            if (!PtzActive) return;
+            if (!PtzActive)
+            {
+                // playback: roda = zoom digital di sekitar kursor (kotak live GPU menangani zoom di kontrolnya sendiri)
+                var z = Pic as ZoomPicture;
+                if (!Playback || z == null || z.Image == null || e.Delta == 0) return;
+                var h = e as HandledMouseEventArgs;
+                if (h != null) h.Handled = true;        // jangan diteruskan ke induk (zoom jadi dua langkah)
+                Point p = z.PointToClient(Control.MousePosition);
+                z.ZoomAt(e.Delta > 0 ? 1.25f : 0.8f, Math.Max(0f, Math.Min(1f, p.X / (float)Math.Max(1, z.Width))), Math.Max(0f, Math.Min(1f, p.Y / (float)Math.Max(1, z.Height))));
+                UpdateIndicators();
+                return;
+            }
             fHfov = Math.Max(25, Math.Min(120, fHfov - e.Delta / 120.0 * 5));
             Rerender();
         }
@@ -352,6 +411,8 @@ namespace IproNvrTool
 
         Point down;
         bool dragReady;
+        bool panning;          // geser gambar playback yang sedang di-zoom
+        Point panLast;
 
         void HookMouse(Control c)
         {
@@ -369,9 +430,13 @@ namespace IproNvrTool
         {
             Focus();
             if (CellSelected != null) CellSelected(this);
+            panning = false;
+            ZoomPicture zp = Playback ? Pic as ZoomPicture : null;
+            if (e.Button == MouseButtons.Middle && zp != null && !PtzActive) ZoomReset();   // sama dengan live: klik tengah = 1x
             if (e.Button == MouseButtons.Left && HasCamera)
             {
                 if (PtzActive) ptzLast = Control.MousePosition;
+                else if (zp != null && zp.Zoomed) { panning = true; panLast = Control.MousePosition; dragReady = false; }
                 else if (RawRotatable && !D3dWall.IsZoomed(d3d)) { dragReady = false; rawLast = RawAngleAt(s as Control, e.Location); }
                 else if (d3d != null && D3dWall.IsZoomed(d3d)) dragReady = false;
                 else { dragReady = true; down = Control.MousePosition; }
@@ -388,6 +453,18 @@ namespace IproNvrTool
 
         void OnMove(object s, MouseEventArgs e)
         {
+            if (panning)
+            {
+                var zp = Pic as ZoomPicture;
+                if (zp != null && (Control.MouseButtons & MouseButtons.Left) != 0)
+                {
+                    Point m = Control.MousePosition;
+                    zp.Pan(m.X - panLast.X, m.Y - panLast.Y);
+                    panLast = m;
+                    return;
+                }
+                panning = false;
+            }
             if (PtzActive && (Control.MouseButtons & MouseButtons.Left) != 0)
             {
                 Point cur = Control.MousePosition;
@@ -500,8 +577,17 @@ namespace IproNvrTool
 
         // ---------- toolbar hover, zoom digital, PTZ ----------
 
-        /// <summary>Zoom digital tersedia: kotak GPU, atau dewarp fisheye di aplikasi (sudut pandang).</summary>
-        public bool CanDigitalZoom { get { return !Playback && HasCamera && ((d3d != null && d3dPic == null && D3dWall.CanZoom(d3d)) || PtzActive); } }
+        /// <summary>Zoom digital tersedia: kotak GPU, gambar playback, atau dewarp fisheye di aplikasi (sudut pandang).</summary>
+        public bool CanDigitalZoom
+        {
+            get
+            {
+                if (!HasCamera) return false;
+                if (PtzActive) return true;
+                if (Playback) return Pic is ZoomPicture && Pic.Image != null;
+                return d3d != null && d3dPic == null && D3dWall.CanZoom(d3d);
+            }
+        }
         /// <summary>Beberapa kamera tampil sekaligus (bukan satu item atau item diperbesar): pad PTZ tidak ditawarkan.</summary>
         public bool MultiView { get { ViewGrid g = Parent as ViewGrid; return g != null && g.Layout.Count > 1 && g.MaximizedIndex < 0; } }
         public bool PtzOpen { get { return ptzp != null && ptzp.Visible; } }
@@ -515,6 +601,7 @@ namespace IproNvrTool
             get
             {
                 if (PtzActive) return 80.0 / fHfov;
+                if (Playback) return Pic is ZoomPicture ? ((ZoomPicture)Pic).Zoom : 1.0;
                 return d3d != null && d3dPic == null ? D3dWall.ZoomLevel(d3d) : 1.0;
             }
         }
@@ -523,6 +610,7 @@ namespace IproNvrTool
         {
             if (!CanDigitalZoom) return;
             if (PtzActive) { fHfov = Math.Max(25, Math.Min(120, fHfov / f)); Rerender(); }
+            else if (Playback) ((ZoomPicture)Pic).ZoomAt((float)f, 0.5f, 0.5f);
             else D3dWall.ZoomBy(d3d, (float)f);
             UpdateIndicators();
         }
@@ -530,6 +618,7 @@ namespace IproNvrTool
         public void ZoomReset()
         {
             if (PtzActive) { fHfov = 80; Rerender(); }
+            else if (Playback) { if (Pic is ZoomPicture) ((ZoomPicture)Pic).ResetZoom(); }
             else if (d3d != null && d3dPic == null) D3dWall.ResetZoom(d3d);
             UpdateIndicators();
         }
@@ -1137,15 +1226,17 @@ namespace IproNvrTool
         /// <summary>Tandai area ini sebagai area playback untuk kamera tertentu (gambar datang dari PlaybackEngine).</summary>
         public void ShowPlaybackFor(long nvrId, int channel)
         {
+            if (Pic is ZoomPicture && (NvrId != nvrId || Channel != channel)) ((ZoomPicture)Pic).ResetZoom();   // kamera lain: mulai 1x
             StopLive();
             Playback = true;
             NvrId = nvrId;
             Channel = channel;
             lblEmpty.Visible = false;
             LoadFish();
+            if (PtzActive && Pic is ZoomPicture) ((ZoomPicture)Pic).ResetZoom();   // dewarp di aplikasi punya zoom sendiri
             if (Pic == null)
             {
-                Pic = new PictureBox();
+                Pic = new ZoomPicture();
                 Pic.Dock = DockStyle.Fill;
                 Pic.SizeMode = PictureBoxSizeMode.StretchImage;   // sama dengan live: video memenuhi seluruh kotak (FillCell / kotak GPU)
                 Pic.BackColor = Color.Black;
