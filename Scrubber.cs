@@ -588,7 +588,7 @@ namespace IproNvrTool
             bool revPause = playing && (mode == "BPLAY" || mode == "REW");
             bool playPause = playing && (mode == "PLAY" || mode == "FF");
             bool seq = rec.HasSelected;
-            string noSeq = "Recording sequences are available for i-PRO NVRs only";
+            string noSeq = "Recording sequences are available for i-PRO and Dahua NVRs only";
             string skipText = SkipText[skipIdx];
 
             add("sel", l.Sel, "Time selection mode", true, delegate { ToggleSel(); });
@@ -948,7 +948,7 @@ namespace IproNvrTool
             if (xNow < tw) using (var b = new SolidBrush(Back)) g.FillRectangle(b, Math.Max(0, xNow), l.Track1.Top, tw - Math.Max(0, xNow), l.Track2.Bottom - l.Track1.Top);
 
             string info = "";
-            if (camera.Length > 0 && !rec.HasSelected) info = "Recording periods are shown for i-PRO NVRs only";
+            if (camera.Length > 0 && !rec.HasSelected) info = "Recording periods are shown for i-PRO and Dahua NVRs only";
             else if (one.Count == 0 && rec.Error.Length > 0) info = "Recording list failed: " + rec.Error;
             if (info.Length > 0)
                 DrawLabel(g, info, Asm.F(8f, false), new Rectangle(cx + Asm.S(8), l.Track1.Top, Math.Max(0, tw - cx - Asm.S(32)), l.Track1.Height), Asm.Muted, TextFormatFlags.Right | TextFormatFlags.EndEllipsis);

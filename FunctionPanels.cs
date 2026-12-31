@@ -759,7 +759,7 @@ namespace IproNvrTool
             return cal.Value.Date.AddHours(Math.Max(0, cmbH.SelectedIndex)).AddMinutes(Math.Max(0, cmbM.SelectedIndex));
         }
 
-        // "Go to last": cari rekaman terakhir kamera ini (i-PRO: daftar rekaman NVR, paling jauh 48 jam ke belakang) dan putar dari
+        // "Go to last": cari rekaman terakhir kamera ini (i-PRO / Dahua: daftar rekaman NVR, paling jauh 48 jam ke belakang) dan putar dari
         // 1 menit sebelum akhirnya; bila tidak ada daftar rekaman (merek lain / gagal) pakai 5 menit yang lalu.
         System.Windows.Forms.Timer lastTimer; RecordingTrack lastTrack; DateTime lastStart;
         void GoLast()

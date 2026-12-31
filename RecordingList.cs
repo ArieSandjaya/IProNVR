@@ -113,6 +113,95 @@ namespace IproNvrTool
         }
     }
 
+    /// <summary>Daftar rekaman Dahua lewat mediaFileFind.cgi (factory.create, findFile, findNextFile, close, destroy).
+    /// Waktu dari perangkat = jam lokalnya, diasumsikan sama dengan zona waktu PC (sama seperti playback Dahua).</summary>
+    public static class DahuaRecList
+    {
+        const int MaxPages = 100;      // x 100 file
+        const string Find = "/cgi-bin/mediaFileFind.cgi?action=";
+
+        /// <summary>Satu halaman balasan findNextFile (found=N, items[i].StartTime / EndTime / FilePath / Type).
+        /// Return nilai "found"; 0 = sudah habis.</summary>
+        public static int Parse(string text, int channel, List<RecSegment> into)
+        {
+            var items = new SortedDictionary<int, Dictionary<string, string>>();
+            foreach (Match m in Regex.Matches(text ?? "", @"items\[(\d+)\]\.(StartTime|EndTime|FilePath|Type)[ \t]*=([^\r\n]*)"))
+            {
+                int i = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                Dictionary<string, string> d;
+                if (!items.TryGetValue(i, out d)) items[i] = d = new Dictionary<string, string>();
+                d[m.Groups[2].Value] = m.Groups[3].Value.Trim();
+            }
+            foreach (Dictionary<string, string> d in items.Values)
+            {
+                string a, b, v;
+                DateTime from, to;
+                if (!d.TryGetValue("StartTime", out a) || !d.TryGetValue("EndTime", out b)) continue;
+                if (d.TryGetValue("Type", out v) && v.Equals("jpg", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!Time(a, out from) || !Time(b, out to) || to <= from) continue;
+                var s = new RecSegment();
+                s.Id = d.TryGetValue("FilePath", out v) && v.Length > 0 ? v : a;
+                s.StartUtc = from; s.EndUtc = to; s.Camera = channel;
+                into.Add(s);
+            }
+            Match f = Regex.Match(text ?? "", @"found\s*=\s*(\d+)");
+            return f.Success ? int.Parse(f.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
+        }
+
+        static bool Time(string text, out DateTime utc)
+        {
+            DateTime local;
+            bool ok = DateTime.TryParseExact(text, "yyyy-M-d H:m:s", CultureInfo.InvariantCulture, DateTimeStyles.None, out local);
+            utc = ok ? DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime() : DateTime.MinValue;
+            return ok;
+        }
+
+        static string Stamp(DateTime utc) { return Uri.EscapeDataString(utc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)); }
+
+        static string Short(string text)
+        {
+            string t = (text ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+            return t.Length > 80 ? t.Substring(0, 80) : t;
+        }
+
+        /// <summary>File rekaman satu kanal dalam rentang. get: GET path -> isi teks (galat jaringan / HTTP dilempar apa adanya).
+        /// rejected: alasan bila perangkat menolak pencarian (sebagian firmware juga menolak bila rentangnya kosong).</summary>
+        public static List<RecSegment> Search(Func<string, string> get, int channel, DateTime fromUtc, DateTime toUtc, out string rejected)
+        {
+            rejected = "";
+            var list = new List<RecSegment>();
+            string r = get(Find + "factory.create");
+            Match om = Regex.Match(r, @"result\s*=\s*(\d+)");
+            if (!om.Success) throw new Exception("mediaFileFind.create failed: " + Short(r));
+            string obj = om.Groups[1].Value;
+            try
+            {
+                try
+                {
+                    string fr = get(Find + "findFile&object=" + obj + "&condition.Channel=" + channel + "&condition.StartTime=" + Stamp(fromUtc)
+                        + "&condition.EndTime=" + Stamp(toUtc) + "&condition.Types[0]=dav");
+                    if (fr.IndexOf("OK", StringComparison.OrdinalIgnoreCase) < 0) { rejected = "Search rejected: " + Short(fr); return list; }
+                }
+                catch (WebException ex)
+                {
+                    var hr = ex.Response as HttpWebResponse;
+                    if (hr == null || hr.StatusCode != HttpStatusCode.BadRequest) throw;
+                    rejected = "Search rejected: HTTP 400";
+                    return list;
+                }
+                int page = 0;
+                while (page < MaxPages && Parse(get(Find + "findNextFile&object=" + obj + "&count=100"), channel, list) > 0) page++;
+                if (page == MaxPages) Log.Write("Dahua recording list CH " + channel + ": more than " + list.Count + " files, list cut short");
+            }
+            finally
+            {
+                try { get(Find + "close&object=" + obj); } catch { }
+                try { get(Find + "destroy&object=" + obj); } catch { }
+            }
+            return list;
+        }
+    }
+
     /// <summary>Satu kamera yang periode rekamannya ditampilkan di garis waktu.</summary>
     public class RecCamera
     {
@@ -124,8 +213,8 @@ namespace IproNvrTool
     /// <summary>Hasil pencarian urutan rekaman sebelumnya / berikutnya.</summary>
     public enum SeekState { Found, Pending, None, Failed }
 
-    /// <summary>Periode rekaman untuk garis waktu (hanya NVR i-PRO): kamera terpilih dan gabungan semua kamera di view.
-    /// Daftar diambil per jam di latar belakang, hanya untuk rentang yang sedang terlihat (kamera terpilih lebih dulu),
+    /// <summary>Periode rekaman untuk garis waktu (NVR i-PRO dan Dahua): kamera terpilih dan gabungan semua kamera di view.
+    /// Daftar diambil di latar belakang (i-PRO per jam, Dahua per blok 6 jam), hanya untuk rentang yang sedang terlihat (kamera terpilih lebih dulu),
     /// satu permintaan pada satu waktu, lalu disimpan di memori.</summary>
     public sealed class RecordingTrack : IDisposable
     {
@@ -134,13 +223,14 @@ namespace IproNvrTool
             public DateTime From, To;   // waktu lokal PC
         }
 
-        class Hour { public bool Ok; public DateTime FetchedAt; }
+        class Hour { public bool Ok, Rejected; public DateTime FetchedAt; }
 
         class Cache
         {
             public readonly Dictionary<long, Hour> Hours = new Dictionary<long, Hour>();
             public readonly Dictionary<string, RecSegment> Segments = new Dictionary<string, RecSegment>();
             public string Error = "";
+            public bool Logged;        // hasil pencarian pertama sudah dicatat (Dahua)
         }
 
         class Target
@@ -148,12 +238,14 @@ namespace IproNvrTool
             public NvrRecord Nvr;
             public int Channel;
             public string Key;
+            public bool Dahua;
         }
 
         /// <summary>Batas kamera pada jalur "semua kamera" agar NVR tidak dibanjiri permintaan.</summary>
         public const int MaxCameras = 16;
         const int MaxSeekHours = 48;
         const int IdleMs = 30000;
+        const int DahuaBlockHours = 6;      // satu pencarian Dahua = beberapa permintaan HTTP, jadi tidak diambil per jam
         static readonly object gate = new object();
         static readonly Dictionary<string, Cache> caches = new Dictionary<string, Cache>();
         static readonly Dictionary<string, DateTime> pausedUntil = new Dictionary<string, DateTime>();   // per NVR atau per kamera, setelah gagal
@@ -177,8 +269,11 @@ namespace IproNvrTool
 
         static Target Make(RecCamera c)
         {
-            if (c == null || c.Nvr == null || c.Channel < 1 || NvrDrivers.For(c.Nvr).BrandId != "ipro") return null;
+            if (c == null || c.Nvr == null || c.Channel < 1) return null;
+            string brand = NvrDrivers.For(c.Nvr).BrandId;
+            if (brand != "ipro" && brand != "dahua") return null;
             var t = new Target();
+            t.Dahua = brand == "dahua";
             t.Nvr = c.Nvr; t.Channel = c.Channel; t.Key = NvrKey(c.Nvr) + "|" + c.Channel;
             return t;
         }
@@ -213,7 +308,7 @@ namespace IproNvrTool
             }
         }
 
-        /// <summary>Kamera terpilih punya daftar rekaman (i-PRO).</summary>
+        /// <summary>Kamera terpilih punya daftar rekaman (i-PRO / Dahua).</summary>
         public bool HasSelected { get { lock (gate) return selected != null; } }
 
         /// <summary>Pesan kegagalan terakhir untuk kamera terpilih (kosong = tidak ada).</summary>
@@ -393,6 +488,7 @@ namespace IproNvrTool
         {
             Hour x;
             if (!CacheOf(t.Key).Hours.TryGetValue(h, out x) || !x.Ok) return true;
+            if (x.Rejected && (now - x.FetchedAt).TotalSeconds >= 300) return true;
             // diambil sebelum jam itu selesai (rekaman masih bertambah): segarkan tiap menit
             return x.FetchedAt < HourStart(h + 1).AddMinutes(2) && (now - x.FetchedAt).TotalSeconds >= 60;
         }
@@ -438,10 +534,14 @@ namespace IproNvrTool
                         }
                         break;
                     }
-                    NvrSession sess;
-                    string nk = NvrKey(t.Nvr);
-                    if (!sessions.TryGetValue(nk, out sess)) sessions[nk] = sess = new NvrSession("recording list " + t.Nvr.Name, t.Nvr.ToEndpoint());
-                    Fetch(sess, t, hour);
+                    if (t.Dahua) FetchDahua(t, hour);
+                    else
+                    {
+                        NvrSession sess;
+                        string nk = NvrKey(t.Nvr);
+                        if (!sessions.TryGetValue(nk, out sess)) sessions[nk] = sess = new NvrSession("recording list " + t.Nvr.Name, t.Nvr.ToEndpoint());
+                        Fetch(sess, t, hour);
+                    }
                     if (!closed && changed != null) changed();
                     Thread.Sleep(50);
                 }
@@ -508,6 +608,81 @@ namespace IproNvrTool
                 c.Error = "";
                 foreach (RecSegment s in r.Segments) c.Segments[s.Id + "|" + s.StartUtc.Ticks] = s;
                 c.Hours[hour] = new Hour { Ok = true, FetchedAt = asked };
+            }
+        }
+
+        string Get(NvrEndpoint ep, string path)
+        {
+            HttpWebRequest req = NvrSession.CreateRequest(ep, path, 20000);
+            req.ReadWriteTimeout = 20000;
+            lock (gate) { if (closed) throw new OperationCanceledException(); current = req; }
+            try
+            {
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (Stream s = resp.GetResponseStream())
+                    return Encoding.UTF8.GetString(RecList.ReadBody(s));
+            }
+            finally { lock (gate) current = null; }
+        }
+
+        void FetchDahua(Target t, long hour)
+        {
+            DateTime asked = DateTime.UtcNow;
+            long first = hour, last = hour;
+            lock (gate)
+            {
+                Hour x;
+                // belum pernah diambil (atau tadi ditolak): ambil satu blok sekaligus. Penyegaran jam berjalan cukup jam itu saja.
+                if (!CacheOf(t.Key).Hours.TryGetValue(hour, out x) || x.Rejected)
+                {
+                    first = hour - hour % DahuaBlockHours;
+                    last = Math.Min(first + DahuaBlockHours - 1, Math.Max(hour, HourOf(asked)));
+                }
+            }
+
+            string error = "", rejected = "";
+            int pause = 30;
+            bool wholeNvr = false;
+            List<RecSegment> files = null;
+            try
+            {
+                NvrEndpoint ep = t.Nvr.ToEndpoint();
+                files = DahuaRecList.Search(delegate(string path) { return Get(ep, path); }, t.Channel,
+                    HourStart(first), HourStart(last + 1).AddSeconds(-1), out rejected);
+            }
+            catch (Exception ex)
+            {
+                if (closed) return;
+                error = ex.Message;
+                var we = ex as WebException;
+                var hr = we == null ? null : we.Response as HttpWebResponse;
+                bool refused = hr != null && (hr.StatusCode == HttpStatusCode.Unauthorized || hr.StatusCode == HttpStatusCode.Forbidden);
+                if (refused) pause = 300;               // login ditolak: jangan diulang cepat (akun bisa terkunci)
+                else if (hr != null) pause = 60;
+                wholeNvr = refused || hr == null;
+            }
+
+            lock (gate)
+            {
+                if (closed) return;
+                Cache c = CacheOf(t.Key);
+                if (error.Length > 0)
+                {
+                    if (c.Error != error) Log.Write("Recording list " + t.Nvr.Name + " CH " + t.Channel + ": " + error);
+                    c.Error = error;
+                    pausedUntil[wholeNvr ? NvrKey(t.Nvr) : t.Key] = DateTime.UtcNow.AddSeconds(pause);
+                    return;
+                }
+                if (rejected.Length > 0 && c.Error != rejected) Log.Write("Recording list " + t.Nvr.Name + " CH " + t.Channel + ": " + rejected);
+                c.Error = rejected;
+                if (!c.Logged && rejected.Length == 0)
+                {
+                    c.Logged = true;
+                    Log.Write("Recording list " + t.Nvr.Name + " CH " + t.Channel + " (Dahua): " + files.Count + " files from "
+                        + HourStart(first).ToLocalTime().ToString("yyyy-MM-dd HH:mm") + " to " + HourStart(last + 1).ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+                }
+                foreach (RecSegment s in files) c.Segments[s.Id + "|" + s.StartUtc.Ticks] = s;
+                for (long h = first; h <= last; h++) c.Hours[h] = new Hour { Ok = true, FetchedAt = asked, Rejected = rejected.Length > 0 };
             }
         }
 
