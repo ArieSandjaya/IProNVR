@@ -652,11 +652,51 @@ namespace IproNvrTool
             }
         }
 
+        // ---------- zoom lensa kamera (tombol + / - pada toolbar) ----------
+
+        static readonly SerialWorker LensWorker = new SerialWorker(150);
+
+        /// <summary>Kamera live berlensa motor: tombol + / - menggerakkan lensanya (roda mouse tetap zoom digital).
+        /// loginNote: pesan bila kamera menolak login, selain itu null.</summary>
+        bool LensReady(out NvrRecord nvr, out string loginNote)
+        {
+            nvr = null; loginNote = null;
+            if (Playback || !HasCamera || !AsmApp.Can(Perm.Camera)) return false;
+            nvr = Dir.Nvr(NvrId);
+            return nvr != null && LensZoom.IsMotor(nvr, Channel, out loginNote);
+        }
+
+        /// <summary>Tombol + (dir 1) / - (dir -1): zoom lensa bila kamera punya lensa motor, selain itu zoom digital.</summary>
+        public void ZoomButton(int dir)
+        {
+            NvrRecord nvr; string loginNote;
+            if (!LensReady(out nvr, out loginNote))
+            {
+                ZoomStep(dir > 0 ? 1.25 : 0.8);
+                bar.Say(loginNote);
+                return;
+            }
+            if (LensWorker.Pending >= 4) return;       // klik beruntun: cukup beberapa langkah yang antre
+            long nv = NvrId; int ch = Channel;
+            LensWorker.Post(delegate
+            {
+                string note;
+                LensZoom.Zoom(nvr, ch, dir, out note);
+                if (note == null || !IsHandleCreated) return;
+                try { BeginInvoke(new Action(delegate { if (NvrId == nv && Channel == ch) bar.Say(note); })); }
+                catch (InvalidOperationException) { }
+            });
+        }
+
         void UpdateBar()
         {
             bool zoom = CanDigitalZoom;
-            bar.Set("zout", zoom, false);
-            bar.Set("zin", zoom, false);
+            NvrRecord lensNvr; string loginNote;
+            bool lens = LensReady(out lensNvr, out loginNote);
+            bar.Get("zout").Tip = lens ? "Camera zoom out (lens)" : "Digital zoom out";
+            bar.Get("zin").Tip = lens ? "Camera zoom in (lens)" : "Digital zoom in";
+            bar.Set("zout", lens || zoom || loginNote != null, false);
+            bar.Set("zin", lens || zoom || loginNote != null, false);
             bar.Set("zreset", zoom && ZoomFactor > 1.02, false);
             bar.Set("snap", CurrentImageAvailable && AsmApp.Can(Perm.StillPrint), false);
             bar.Set("max", true, false);
@@ -692,8 +732,8 @@ namespace IproNvrTool
             switch (id)
             {
                 case "ptz": TogglePtz(); break;
-                case "zin": ZoomStep(1.25); break;
-                case "zout": ZoomStep(0.8); break;
+                case "zin": ZoomButton(1); break;
+                case "zout": ZoomButton(-1); break;
                 case "zreset": ZoomReset(); break;
                 case "snap":
                     {

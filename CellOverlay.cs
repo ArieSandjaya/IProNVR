@@ -121,6 +121,12 @@ namespace IproNvrTool
             }
         }
 
+        /// <summary>Pesan singkat di bawah toolbar (mis. posisi zoom lensa).</summary>
+        public void Say(string note)
+        {
+            if (note != null && Visible && IsHandleCreated) tip.Show(note, this, 0, Height + Asm.S(4), 2500);
+        }
+
         protected override void Dispose(bool disposing) { if (disposing) tip.Dispose(); base.Dispose(disposing); }
     }
 
