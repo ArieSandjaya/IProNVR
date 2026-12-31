@@ -218,6 +218,10 @@ namespace IproNvrTool
         bool fullScreen;
         FormBorderStyle oldStyle;
         bool loggingOut;
+        readonly System.Windows.Forms.Timer layoutTimer = new System.Windows.Forms.Timer();
+        bool layoutReady;       // susunan jendela lama sudah dipulihkan, baru boleh dicatat lagi
+        bool layoutFrozen;      // aplikasi sedang ditutup: jendela yang ikut tertutup jangan menghapus catatan
+        string layoutSaved = "";
 
         class InputFilter : IMessageFilter
         {
@@ -492,7 +496,7 @@ namespace IproNvrTool
             ShowOperation();
         }
 
-        void Detach(string key)
+        void Detach(string key, WinRec at = null)
         {
             if (key == TabLive || key == TabPlayback) return;
             if ((key == "search" || key == "map") && !views.ContainsKey(key) && !detached.ContainsKey(key)) OpenWindow(key);
@@ -506,13 +510,17 @@ namespace IproNvrTool
             v.Visible = true;
             f.Body.Controls.Add(v);
             detached[key] = f;
+            // ditutup Windows shutdown / Task Manager (bukan oleh pengguna): susunan jendela tetap dipertahankan
+            f.FormClosing += delegate(object o, FormClosingEventArgs e) { if (e.CloseReason != CloseReason.UserClosing) layoutFrozen = true; };
             f.FormClosed += delegate
             {
                 detached.Remove(key);
                 views.Remove(key);
                 v.Dispose();
             };
+            if (at != null) Place(f, at);
             f.Show();
+            if (at != null && at.Max) f.ToggleMax();
             ShowOperation();
         }
 
@@ -772,15 +780,134 @@ namespace IproNvrTool
         void OnShown()
         {
             AppSettings s = AppSettings.Current;
+            var recs = new List<WinRec>(s.OpenWindows);
+            RestoreMain(recs);
             op.ApplyStartup();
-            for (int i = 0; i < s.LiveWindowsOnStart && i < 4; i++) OpenWindow("live");
+            RestoreWindows(recs);
+            int live = 0;
+            foreach (string k in views.Keys) if (k.StartsWith("live")) live++;
+            for (int i = live; i < s.LiveWindowsOnStart && i < 4; i++) OpenWindow("live");
             if (s.MapOnStart) OpenWindow("map");
             Activate("operation");
-            BeginInvoke(new Action(delegate { try { D3dWall.RestoreOpen(); } catch { } try { MultiviewForm.RestoreOpenWindows(); } catch { } }));
+            // mulai mencatat susunan jendela (tiap 2 dtk, hanya ditulis bila berubah); tetap tercatat walau aplikasi mati mendadak
+            layoutReady = true;
+            layoutTimer.Interval = 2000;
+            layoutTimer.Tick += delegate { SaveLayout(); };
+            layoutTimer.Start();
+            BeginInvoke(new Action(delegate
+            {
+                try { D3dWall.RestoreOpen(); } catch { }
+                try { MosaicWall.RestoreOpen(); } catch { }
+                try { MultiviewForm.RestoreOpenWindows(); } catch { }
+            }));
+        }
+
+        // ---------- susunan jendela ----------
+
+        /// <summary>Jendela utama kembali ke monitor, ukuran dan mode (maximize / layar penuh) terakhir.</summary>
+        void RestoreMain(List<WinRec> recs)
+        {
+            try
+            {
+                WinRec r = recs.Find(delegate(WinRec x) { return x.Key == "main"; });
+                if (r == null || r.W <= 0) return;
+                Place(this, r);
+                if (r.Full) ToggleFull();
+                else if (r.Max) ToggleMaximize();
+            }
+            catch (Exception ex) { Log.Write("Window restore (main): " + ex.Message); }
+        }
+
+        /// <summary>Buka lagi Live window, Map dan Sequence Explorer yang terbuka sebelumnya, di tab atau monitor yang sama.</summary>
+        void RestoreWindows(List<WinRec> recs)
+        {
+            Log.Write("Window restore: " + recs.FindAll(delegate(WinRec x) { return x.Key != "main"; }).Count + " window(s) recorded");
+            foreach (WinRec r in recs)
+            {
+                try
+                {
+                    LiveView lv = null;
+                    int n;
+                    if (r.Key.StartsWith("live") && int.TryParse(r.Key.Substring(4), out n) && n >= 1 && n <= 4)
+                    {
+                        if (!AsmApp.Can(Perm.Live) || views.ContainsKey(r.Key)) continue;
+                        lv = new LiveView(n);
+                        AddView(r.Key, "Window " + n, lv, true);
+                    }
+                    else if (r.Key == "map") { if (!views.ContainsKey(r.Key)) AddView(r.Key, "Map", new MapView(), false); }
+                    else if (r.Key == "search")
+                    {
+                        if (!AsmApp.Can(Perm.Playback)) continue;
+                        if (!views.ContainsKey(r.Key)) AddView(r.Key, "Sequence Explorer", new SearchView(), false);
+                    }
+                    else continue;
+                    if (r.Detached) Detach(r.Key, r);
+                    if (lv != null) lv.ApplyStartup();      // kamera dan layout terakhir window ini
+                    Log.Write("Window restore: " + r.Key + (r.Detached ? " on " + r.Screen : " (tab)"));
+                }
+                catch (Exception ex) { Log.Write("Window restore (" + r.Key + "): " + ex.Message); }
+            }
+        }
+
+        /// <summary>Tempatkan jendela pada posisi tersimpan; bila monitor lama tidak ada atau posisinya di luar layar, di tengah monitor.</summary>
+        static void Place(Form f, WinRec r)
+        {
+            Screen sc = null;
+            foreach (Screen x in Screen.AllScreens) if (x.DeviceName == r.Screen) sc = x;
+            if (sc == null) { sc = Screen.PrimaryScreen; Log.Write("Window restore: monitor " + r.Screen + " not present, " + r.Key + " placed on the primary monitor"); }
+            Rectangle area = sc.WorkingArea;
+            int w = Math.Max(f.MinimumSize.Width, Math.Min(r.W, area.Width)), h = Math.Max(f.MinimumSize.Height, Math.Min(r.H, area.Height));
+            var b = new Rectangle(r.X, r.Y, w, h);
+            if (!sc.Bounds.Contains(new Point(b.X + w / 2, b.Y + h / 2))) b.Location = new Point(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2);
+            f.StartPosition = FormStartPosition.Manual;
+            f.Bounds = b;
+        }
+
+        WinRec Snapshot(string key, Form f, bool detach, List<WinRec> previous)
+        {
+            WinRec old = previous.Find(delegate(WinRec x) { return x.Key == key; });
+            // saat minimize posisi tidak bisa dibaca: pakai catatan sebelumnya
+            if (f.WindowState == FormWindowState.Minimized && old != null && old.Detached == detach) return old;
+            Rectangle b = f.WindowState == FormWindowState.Normal ? f.Bounds : f.RestoreBounds;
+            if (b.Width <= 0 || b.Height <= 0) b = f.Bounds;
+            bool full = f == this && fullScreen;
+            return new WinRec
+            {
+                Key = key, Detached = detach, X = b.X, Y = b.Y, W = b.Width, H = b.Height,
+                Max = !full && f.WindowState == FormWindowState.Maximized, Full = full, Screen = Screen.FromControl(f).DeviceName
+            };
+        }
+
+        void SaveLayout()
+        {
+            if (!layoutReady || layoutFrozen) return;
+            try
+            {
+                List<WinRec> previous = AppSettings.Current.OpenWindows;
+                var list = new List<WinRec>();
+                list.Add(Snapshot("main", this, false, previous));
+                foreach (string key in views.Keys)
+                {
+                    if (!(key.StartsWith("live") || key == "map" || key == "search")) continue;
+                    Form f;
+                    if (detached.TryGetValue(key, out f)) list.Add(Snapshot(key, f, true, previous));
+                    else list.Add(new WinRec { Key = key });
+                }
+                var sig = new System.Text.StringBuilder();
+                foreach (WinRec r in list) sig.Append(r.Key + "," + r.Detached + "," + r.X + "," + r.Y + "," + r.W + "," + r.H + "," + r.Max + "," + r.Full + "," + r.Screen + ";");
+                if (sig.ToString() == layoutSaved) return;
+                AppSettings.Current.OpenWindows = list;     // daftar baru, tidak diubah di tempat (aman bila thread lain sedang menyimpan)
+                AppSettings.Current.Save();
+                layoutSaved = sig.ToString();
+            }
+            catch (Exception ex) { Log.Write("Save window layout: " + ex.Message); }
         }
 
         void OnClosing(object sender, FormClosingEventArgs e)
         {
+            SaveLayout();               // catat dulu, sebelum jendela lain ditutup satu per satu
+            layoutFrozen = true;
+            layoutTimer.Stop();
             IproNvrTool.Events.Added -= OnEvent;
             try { D3dWall.CloseAll(); } catch { }
             idleTimer.Stop();
@@ -875,7 +1002,7 @@ namespace IproNvrTool
             try { ReleaseCapture(); SendMessage(h, 0xA1, (IntPtr)2, IntPtr.Zero); } catch { }
         }
 
-        void ToggleMax()
+        public void ToggleMax()
         {
             MaximizedBounds = AsmScreen.MaxBounds(Screen.FromControl(this), false);
             WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
